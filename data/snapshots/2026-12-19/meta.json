@@ -35,9 +35,10 @@
     57,
     58,
     59,
-    60
+    60,
+    61
   ],
-  "current_scoring_period": 60,
+  "current_scoring_period": 61,
   "first_scoring_period": 1,
   "final_scoring_period": 174,
   "matchup_periods": {
@@ -253,6 +254,6 @@
   },
   "season": 2027,
   "team_id": 5,
-  "collected_at": "2026-12-19T00:38:53.289074-05:00",
+  "collected_at": "2026-12-19T04:53:52.634310-05:00",
   "public": false
 }
