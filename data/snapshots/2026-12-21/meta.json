@@ -29,17 +29,11 @@
     "14": 0
   },
   "regular_matchups": 18,
-  "current_matchup_period": 9,
+  "current_matchup_period": 10,
   "current_matchup_days": [
-    56,
-    57,
-    58,
-    59,
-    60,
-    61,
-    62
+    63
   ],
-  "current_scoring_period": 62,
+  "current_scoring_period": 63,
   "first_scoring_period": 1,
   "final_scoring_period": 174,
   "matchup_periods": {
@@ -255,6 +249,6 @@
   },
   "season": 2027,
   "team_id": 5,
-  "collected_at": "2026-12-21T01:06:54.545609-05:00",
+  "collected_at": "2026-12-21T12:46:18.213596-05:00",
   "public": false
 }
