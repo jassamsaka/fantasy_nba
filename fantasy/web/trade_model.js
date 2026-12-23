@@ -82,14 +82,12 @@ export function model(D) {
   }
 
   const box = p => ['PTS', 'REB', 'AST'].reduce((n, c) => n + P[p].m[D.cats.find(x => x[0] === c)[1]], 0), add = (list, f) => list.reduce((n, p) => n + f(p), 0)
-  /** How much of what it sends each side keeps, the worse side: in value over nine categories, and in points, rebounds and
-   * assists once the roster is back to size. A single good fit can look fair while a team gives away far more than it gets. */
-  function keeps(moves, give, get) {
-    const value = [add(give, p => P[p].look), add(get, p => P[p].look)], side = (out, into, t) => {
-      const mine = moves.filter(m => m[0] === t)
-      return add([...into, ...mine.filter(m => m[1] === 'adds').map(m => m[2])], box) / Math.max(add([...out, ...mine.filter(m => m[1] === 'drops').map(m => m[2])], box), 1e-9)
-    }
-    return (team, partner) => [Math.min(...value) / Math.max(...value, 1e-9), Math.min(side(give, get, team), side(get, give, partner))]
+  /** How much of what it sends a side gets back: in value over nine categories or in points, rebounds and assists once the
+   * roster is back to size, whichever is less. One good fit can look fair while a team gives away far more than it gets. */
+  function keeps(moves, team, out, into) {
+    const mine = moves.filter(m => m[0] === team), look = p => P[p].look
+    const also = what => mine.filter(m => m[1] === what).map(m => m[2])
+    return Math.min(add(into, look) / Math.max(add(out, look), 1e-9), add([...into, ...also('adds')], box) / Math.max(add([...out, ...also('drops')], box), 1e-9))
   }
 
   const combos = (list, n, from = 0) => n === 0 ? [[]] : list.slice(from).flatMap((x, i) => combos(list, n - 1, from + i + 1).map(c => [x, ...c]))
@@ -103,7 +101,7 @@ export function model(D) {
       // the partner's own change matters only in the weeks I play them, so a clear loss stays one
       if (outlook(team, { [team]: mine }).chance > today(team).chance - .02) {
         const e = trade(team, partner, give, get, mine)
-        found.push([partner, give, get, e.me[1].chance - e.me[0].chance, e.theirGain, e.fairness, keeps([...moves, ...e.moves.filter(m => m[0] === partner)], give, get)(team, partner)])
+        found.push([partner, give, get, e.me[1].chance - e.me[0].chance, e.theirGain, e.fairness, keeps(moves, team, give, get), keeps(e.moves, partner, get, give)])
       }
       if (performance.now() - last > 40) { // let the page breathe
         progress(i / all.length)
