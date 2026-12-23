@@ -132,6 +132,9 @@ STYLE = """<style>
 .rnd strong{font:900 1.5rem/1.05 "Sofia Sans Extra Condensed",sans-serif}
 .rnd b{font-size:.9375rem;margin-top:.25rem}
 .lt thead th small{display:block;font-weight:500;white-space:nowrap}
+[class*="st-key-order-"] button{background:#ff8a3d;border:0;border-radius:2rem;padding-inline:.625rem .875rem;min-height:2rem;transition:background .12s}
+[class*="st-key-order-"] button:is(:hover,:focus,:active){background:#ffa566}
+[class*="st-key-order-"] button :is(p,span){color:#1a0f05;font-weight:700;white-space:nowrap}
 .hp{display:inline-block;border-radius:.375rem;padding:.0625rem .4375rem;font-size:.75rem;font-weight:800;line-height:1.4}
 .prof{color:#fff;background:var(--c);border-radius:1rem;overflow:hidden;display:grid;grid-template-columns:auto 1fr;align-items:end;
   font-variant-numeric:tabular-nums;container-type:inline-size}
@@ -224,6 +227,18 @@ def page(title: str, tab: str):
         for path, label, icon in PAGES:
             with st.container(key="tab-on" if label == tab else f"tab-{label.lower()}", width="content"):
                 st.page_link(path, label=label, icon=icon)
+
+
+def order_button(bar, key: str, high: str, low: str) -> bool:
+    """One button that says how the list is ordered and turns it around when clicked. True: `high` comes first."""
+    state = f"order_{key}"
+    down = st.session_state.setdefault(state, True)
+
+    def turn():
+        st.session_state[state] = not st.session_state[state]
+    bar.button(high if down else low, icon=":material/arrow_downward:" if down else ":material/arrow_upward:",
+               key=f"order-{key}", on_click=turn, help="Turn the order around")
+    return down
 
 
 def photo(player_id, width: int = 350) -> str:
@@ -350,6 +365,10 @@ def face_html(player_id, team: str) -> str:
     return f'<span class="face" style="--c:{team_color(team)}">{img}</span>'
 
 
+def logo_html(team: str) -> str:
+    return f'<span class="face" style="--c:#fff"><img src="{escape(logo(team))}" alt="" loading="lazy" style="object-fit:contain;padding:.125rem"></span>'
+
+
 def person_html(player_id, team: str, text: str) -> str:
     return f'<div class="p">{face_html(player_id, team)}{escape(text)}</div>'
 
@@ -390,7 +409,7 @@ def rounds_html(rows: list[dict]) -> str:
 
 
 def table_html(columns: list[tuple[str, str]], rows: list[dict], chosen: str, high_first: bool = True, first: str = "Team", label: str = "League table") -> str:
-    """columns: key and heading (a second line is shown small). rows: place, star (player id), team (his NBA team), name, sub, me, and
+    """columns: key and heading (a second line is shown small). rows: place, star (player id), team (his NBA team), name, sub, me, logo (an NBA team, instead of a player), and
     cells: key -> (value, small line, "hi" / "lo" / ""). `chosen` is the column the table is ranked by,
     `high_first` the direction of the arrow in its heading."""
     arrow = " ▼" if high_first else " ▲"
@@ -404,7 +423,7 @@ def table_html(columns: list[tuple[str, str]], rows: list[dict], chosen: str, hi
             cells += (f'<td class="{tone}{" on" if k == chosen else ""}"><span>{escape(value)}'
                       + (f"<small>{escape(small)}</small>" if small else "") + "</span></td>")
         body += (f'<tr class="{"me" if r["me"] else ""}"><th scope="row" class="who"><div><b>{r["place"]}</b>'
-                 f'{face_html(r["star"], r["team"])}<div><strong>{escape(r["name"])}</strong>'
+                 f'{logo_html(r["logo"]) if r.get("logo") else face_html(r["star"], r["team"])}<div><strong>{escape(r["name"])}</strong>'
                  f'<small>{escape(r["sub"])}</small></div></div></th>{cells}</tr>')
     return (f'<div class="lt" tabindex="0" role="region" aria-label="{escape(label)}"><table><thead><tr><th scope="col" class="who">{escape(first)}</th>'
             f'{head}</tr></thead><tbody>{body}</tbody></table></div>')
