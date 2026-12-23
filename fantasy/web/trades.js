@@ -60,7 +60,7 @@ async function ideas() {
 }
 
 /** Who a team could get back for one to three of its players. */
-const back = { team: null, send: [0, 0, 0], size: 0, fair: 50, more: false, found: null, run: 0 }
+const back = { team: null, send: [0, 0, 0], fair: 50, more: false, found: null, run: 0 }
 async function returns() {
   const run = ++back.run, { team, send } = back, give = send.filter(Boolean), el = $('#back'), say = $('#back-say')
   const squad = [...D.roster[team]].filter(p => D.players[p]).sort((a, b) => D.players[b].val - D.players[a].val)
@@ -78,20 +78,12 @@ async function returns() {
 
 /** The trades found that help the team, best first. It never gives away much more than it gets; what the other team thinks of
  * it is up to the fairness. */
-function offered() {
-  const key = (t, get) => t + ':' + [...get].sort()
-  const fits = back.found.filter(r => r[3] >= .005 && r[6] >= .8 && r[4] >= -.15), by = new Map(fits.map(r => [key(r[0], r[2]), r]))
-  // a player who adds nothing is only filler: leave the trade out when it's as good and as fair without him
-  const filler = r => r[2].length > 1 && r[2].some(p => { const x = by.get(key(r[0], r[2].filter(q => q !== p))); return x && x[3] >= r[3] - .002 && x[5] >= r[5] })
-  return fits.filter(r => (!back.size || r[2].length === back.size) && !filler(r)).sort((a, b) => b[3] - a[3])
-}
+const offered = () => back.found.filter(r => r[3] >= .005 && r[6] >= .8 && r[4] >= -.15).sort((a, b) => b[3] - a[3])
 
-/** The first `n` of a list as a mix: at most two per team, and two for each number of players back, before the rest. */
-function mix(list, n, steps = [[1, 2], [2, 2], [n, 2], [n, n]]) {
-  const out = new Set(), count = f => [...out].filter(f).length
-  for (const [size, team] of steps) for (const r of list) {
-    if (out.size < n && !out.has(r) && count(x => x[0] === r[0]) < team && count(x => x[2].length === r[2].length) < size) out.add(r)
-  }
+/** The first `n` of a list, with at most two per team while there are others to show. */
+function mix(list, n) {
+  const some = list.filter((r, i) => list.slice(0, i).filter(x => x[0] === r[0]).length < 2)
+  const out = new Set([...some, ...list].slice(0, some.length + n).filter((r, i, all) => all.indexOf(r) === i).slice(0, n))
   return list.filter(r => out.has(r))
 }
 
@@ -103,10 +95,10 @@ function offers() {
   // never an empty page: when few are this fair, the fairest of the others follow
   const rest = fits.length < 6 ? all.filter(r => r[5] < fair).sort((a, b) => b[5] - a[5]) : []
   $('#back-say').innerHTML = !all.length ? '' : `${fits.length || 'No'} ${fits.length === 1 ? 'trade' : 'trades'} for ${names} with a fairness of ${fair} or more${fits.length ? `, best for ${who} first. ${fits.some(r => r[4] < 0) ? risk : ''}` : '.'}`
-  show($('#back'), mix(fits, n), team, all.length ? '' : `No trade for ${names} helps ${who} here. Try other players${back.size ? ' or any number back' : ''}.`)
+  show($('#back'), mix(fits, n), team, all.length ? '' : `No trade for ${names} helps ${who} here. Try other players.`)
   $('#back-more').hidden = back.more || fits.length <= n
   $('#near-say').innerHTML = rest.length ? `Less fair, but good for ${who}. ${risk.replace('Some cost', 'Some may cost')} The fairest come first.` : ''
-  if (rest.length) show($('#near'), mix(rest, 6, [[6, 2], [6, 6]]), team, ''); else $('#near').innerHTML = ''
+  if (rest.length) show($('#near'), mix(rest, 6), team, ''); else $('#near').innerHTML = ''
 }
 
 await page(async () => {
@@ -121,8 +113,8 @@ await page(async () => {
     ${[[1, '1-for-1'], [2, '2-for-2']].map(([n, l]) => `<label class="c"><input type="checkbox" data-n="${n}"${f.size[n] ? ' checked' : ''}>${l}</label>`).join('')}
     <label class="c"><input type="checkbox" id="both"${f.both ? ' checked' : ''}>Only if it helps both teams</label><label class="c"><input type="checkbox" id="inj"${f.hurt ? ' checked' : ''}>Include injured players</label></div>
     <div class="cards" id="ideas"></div>
-    <h2>What could you get for them?</h2><p class="note">Pick who to send, for any team. You see who could come back. Raise the fairness for trades the other team is more likely to take. Players who are out are left out.</p>
-    <div class="ctl small">${select('Team', teamOptions(), state.me, 'back-team')}<span id="send"></span>${select('Get back', [[0, 'Any number'], [1, '1 player'], [2, '2 players'], [3, '3 players']], back.size, 'back-size')}
+    <h2>What could you get for them?</h2><p class="note">Pick who to send, for any team. You see who could come back, one player for each one sent. Raise the fairness for trades the other team is more likely to take. Players who are out are left out.</p>
+    <div class="ctl small">${select('Team', teamOptions(), state.me, 'back-team')}<span id="send"></span>
     <label class="f">Minimum fairness <span id="back-fv">${back.fair}</span><input type="range" id="back-fair" min="0" max="100" step="5" value="${back.fair}"></label></div><p id="back-say"></p><div class="cards" id="back"></div><button type="button" class="btn" id="back-more" style="margin-top:.75rem" hidden>Show more trades</button><p id="near-say"></p><div class="cards" id="near"></div>
     <details><summary>How this is worked out</summary><ul><li>Every week from week ${D.weeks[0]} is played out against the real opponent: who plays on which day, who fits in the daily lineup, and who is injured. This week isn’t counted, because a trade takes a day or two to go through.</li>
     <li>The forecast is pulled toward what each team really scored in the weeks already played.</li><li>Playoff opponents aren’t known yet, so those weeks use the average opponent. They count double.</li>
@@ -135,7 +127,6 @@ await page(async () => {
   $('#both').onchange = e => { f.both = e.target.checked; ideas() }
   $('#inj').onchange = e => { f.hurt = e.target.checked; ideas() }
   $('#back-team').onchange = e => { back.team = +e.target.value; back.send = [0, 0, 0]; returns() }
-  $('#back-size').onchange = e => { back.size = +e.target.value; back.more = false; offers() }
   $('#back-fair').oninput = e => { back.fair = +e.target.value; back.more = false; offers() }
   $('#back-more').onclick = () => { back.more = true; offers() }
   back.team = state.me; back.send = [0, 0, 0]

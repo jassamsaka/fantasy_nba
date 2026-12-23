@@ -91,10 +91,10 @@ export function model(D) {
   }
 
   const combos = (list, n, from = 0) => n === 0 ? [[]] : list.slice(from).flatMap((x, i) => combos(list, n - 1, from + i + 1).map(c => [x, ...c]))
-  /** Every trade of `give` for one to three players from one other team, worked out in full when it can help.
+  /** Every trade of `give` for as many players from one other team, worked out in full when it can help.
    * `allowed` says who may come back; `progress` gets the share done. Returns null once `stale()`. */
   async function returns(team, give, allowed, stale, progress = () => {}) {
-    const all = ids.filter(t => t !== team).flatMap(t => { const pool = D.roster[t].filter(p => P[p] && allowed(p)); return [1, 2, 3].flatMap(n => combos(pool, n)).map(get => [t, get]) }), found = []
+    const all = ids.filter(t => t !== team).flatMap(t => { const pool = D.roster[t].filter(p => P[p] && allowed(p)); return combos(pool, give.length).map(get => [t, get]) }), found = []
     let last = performance.now()
     for (const [i, [partner, get]] of all.entries()) {
       const moves = [], mine = after(team, give, get, moves)
