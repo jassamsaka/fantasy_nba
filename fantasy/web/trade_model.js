@@ -101,7 +101,7 @@ export function model(D) {
       // the partner's own change matters only in the weeks I play them, so a clear loss stays one
       if (outlook(team, { [team]: mine }).chance > today(team).chance - .02) {
         const e = trade(team, partner, give, get, mine)
-        found.push([partner, give, get, e.me[1].chance - e.me[0].chance, e.theirGain, e.fairness, keeps(moves, team, give, get), keeps(e.moves, partner, get, give)])
+        found.push([partner, give, get, e.me[1].chance - e.me[0].chance, e.theirGain, e.fairness, keeps(moves, team, give, get)])
       }
       if (performance.now() - last > 40) { // let the page breathe
         progress(i / all.length)
