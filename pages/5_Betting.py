@@ -85,11 +85,18 @@ def week_label(w):
 
 
 def open_game(game_id):
-    st.session_state["bet_game"] = game_id
+    """The open game is in the address, so the Betting tab and the browser's back button both return to the list."""
+    if game_id is None:
+        st.query_params.clear()
+    else:
+        st.query_params["game"] = str(game_id)
+
+
+chosen = games[games["game_id"].astype(str) == st.query_params.get("game")]
 
 
 # ---------------------------------------------------------------- all games of a day or week
-if st.session_state.get("bet_game") not in set(games["game_id"]):
+if chosen.empty:
     st.title("Betting")
     st.markdown("Who should win each NBA game, by how much, and what every player should do in it. "
                 "The forecast looks at form, injuries, rest, back-to-backs, minutes and the opponent.")
@@ -129,7 +136,7 @@ if st.session_state.get("bet_game") not in set(games["game_id"]):
                "Games further ahead are less certain, because injuries will change.")
     st.stop()
 
-game = games[games["game_id"] == st.session_state["bet_game"]].iloc[0]
+game = chosen.iloc[0]
 st.button("All games", icon=":material/arrow_back:", on_click=open_game, args=(None,))
 
 # ---------------------------------------------------------------- one game

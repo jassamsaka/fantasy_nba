@@ -2,9 +2,9 @@
 import pandas as pd
 import streamlit as st
 
-from fantasy import store, ui
-from fantasy.app_data import DATA_ROOT, load, snapshot_version
-from fantasy.home_view import plain, tidy
+from fantasy import injuries, store, ui
+from fantasy.app_data import DATA_ROOT, injury_list, load, snapshot_version
+from fantasy.home_view import plain
 from fantasy.nba_players import stats_table, week_players
 from fantasy.config import CATEGORIES, PRO_TEAMS, TEAM_NAMES
 from fantasy.players import ordered_categories
@@ -16,6 +16,7 @@ MIN_GAMES = 5  # a couple of hot nights should not put anyone in the top 10
 GAME, WEEK, TOTAL = "Per game", "Per week", "Season total"
 CODES = {code: i for i, code in PRO_TEAMS.items()}
 SHORT = {"3PM": "Threes", "FG%": "FG%", "FT%": "FT%"}  # full names would push the ninth category off screen
+
 
 days = store.list_snapshots(DATA_ROOT)
 if not days:
@@ -60,6 +61,9 @@ if view == WEEK:
     players = week_players(players, logs, season, weeks[week])
 table = stats_table(players, cats, totals=view != GAME, min_games=MIN_GAMES if view == GAME else 1)
 
+listed_injuries = injury_list()
+table = injuries.add_health(table, listed_injuries)
+
 owners = snap["rosters"].merge(snap["teams"][["team_id", "name"]], on="team_id").set_index("player_id")["name"].to_dict()
 table.insert(3, "owner", table["player_id"].map(owners).fillna("Free agent"))
 nba_team = c_team.selectbox("NBA team", [ANYONE, *sorted(listed["pro_team"].unique())])
@@ -72,7 +76,8 @@ if owner != ANYONE:
     shown = shown[shown["owner"] == ("Free agent" if owner == FREE else owner)]
 
 who = "players who played that week" if view == WEEK else "players"
-st.caption(f"{len(shown)} of {len(table)} {who}. Updated {day}.")
+st.caption(f"{len(shown)} of {len(table)} {who}. Stats updated {day}. "
+           + ("Health is live from ESPN." if listed_injuries is not None else "ESPN's injury list isn't reachable, so health is from that day too."))
 if shown.empty:
     st.info((f"{names[player]} isn't in this list: " if player is not None else "No players here: ")
             + ("they may not have played that week, or " if view == WEEK and player is not None else "")
@@ -90,8 +95,9 @@ if player is not None:
     r = shown.iloc[0]
     place = f"Number {r['rank']} in the NBA. " if pd.notna(r["rank"]) else ""
     st.html(ui.profile_html(player, r["name"], r["pro_team"],
-                            f"{place}{TEAM_NAMES.get(CODES.get(r['pro_team']), '')}. {tidy(r['injury_status'])}. "
-                            f"Fantasy team: {r['owner']}.", [(SHORT.get(c, plain(c)), text(c, r[c])) for c in cats]))
+                            f"{place}{TEAM_NAMES.get(CODES.get(r['pro_team']), '')}. "
+                            f"Fantasy team: {r['owner']}.", [(SHORT.get(c, plain(c)), text(c, r[c])) for c in cats],
+                            health=r["health"], news=r["news"]))
     games = snap.get("nba_game_logs")
     if games is not None:
         st.subheader("Last games")
@@ -114,12 +120,13 @@ best = shown[shown["rank"].notna()].head(3)
 if len(best) == 3:
     st.html(ui.top_players_html([
         {"rank": r["rank"], "id": r["player_id"], "name": r["name"], "team": r["pro_team"],
+         "health": r["health"],
          "line": f"{text('PTS', r['PTS'])} pts, {text('REB', r['REB'])} reb, {text('AST', r['AST'])} ast"}
         for r in best.to_dict("records")]))
 st.dataframe(
-    shown.assign(injury_status=shown["injury_status"].map(tidy), photo=[ui.photo(p, 130) for p in shown["player_id"]]), hide_index=True, width="stretch", height=720, row_height=48,
+    shown.assign(health=[[h] for h in shown["health"]], photo=[ui.photo(p, 130) for p in shown["player_id"]]), hide_index=True, width="stretch", height=720, row_height=48,
     alt=f"{view} stats of NBA players in the nine fantasy categories",
-    column_order=["rank", "photo", "name", "pro_team", "GP", *cats, "MIN", "injury_status", "owner"],
+    column_order=["rank", "photo", "name", "health", "pro_team", "GP", *cats, "MIN", "injury", "owner"],
     column_config={
         "rank": st.column_config.NumberColumn("Rank", pinned=True,
                                               help="Overall place among all players for the numbers shown"),
@@ -128,7 +135,9 @@ st.dataframe(
         "pro_team": st.column_config.TextColumn("Team", help="NBA team"),
         "GP": st.column_config.NumberColumn("Games"),
         "MIN": st.column_config.NumberColumn("Minutes", format=number),
-        "injury_status": "Health",
+        "health": st.column_config.MultiselectColumn("Health", options=list(injuries.COLORS), color=list(injuries.COLORS.values()),
+                                                     help="Chance to play the next game, from ESPN's injury list"),
+        "injury": "Injury",
         "owner": "Fantasy team",
         **{c: st.column_config.NumberColumn(SHORT.get(c, plain(c)), format="%.1f%%" if c.endswith("%") else number,
                                             help="Fewer is better" if c == "TO" else plain(c)) for c in cats},

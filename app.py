@@ -3,9 +3,9 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from fantasy import store, ui
+from fantasy import past_week, store, ui
 from fantasy.config import CATEGORIES
-from fantasy.app_data import DATA_ROOT, load, simulator, snapshot_version
+from fantasy.app_data import DATA_ROOT, load, simulator, snapshot_version, team_faces
 from fantasy.projection import (actual_totals, compare, next_matchup_period, opponent_of,
                                 with_actuals)
 from fantasy.league_page import week_data
@@ -15,6 +15,8 @@ from fantasy.live import STATUS_BINS, STATUS_LABELS, live_matchup
 from fantasy.contrib_view import show_contributions
 from fantasy.players import roster_contributions
 from fantasy.recommend import recommend, weakest_player
+from fantasy.season import week_results
+from fantasy.week_strip import week_strip
 
 # Categorical slots 1-2 of the validated reference palette (me = blue, opponent = orange).
 ME, OPP, OTHER = "#3b82f6", "#f97316", "#8a8984"
@@ -135,17 +137,62 @@ with pick:
     # stay on the live week until its last day is played, then move to the next one
     start = current if current in periods_map and sim.periods_for(current, remaining_only=True) else next_matchup_period(s["meta"])
     mps = sorted(periods_map)
-    mp = st.selectbox("Week", mps, index=mps.index(start),
+    if st.session_state.get("week") not in mps:
+        st.session_state["week"] = start
+    mp = st.selectbox("Week", mps, key="week",
                       format_func=lambda m: f"Week {m}: {sim.dates[min(periods_map[m])]:%b %d} – {sim.dates[max(periods_map[m])]:%b %d}")
     others = [t for t in teams if t != me_id]
     scheduled = opponent_of(s, me_id, mp)
-    opp_id = st.selectbox("Opponent", others, index=others.index(scheduled) if scheduled in others else 0,
+    opp_id = st.selectbox("Opponent", others, index=others.index(scheduled) if scheduled in others else 0, key=f"opponent-{me_id}-{mp}",
                           format_func=lambda t: teams[t] + ("  (scheduled)" if t == scheduled else ""))
+
+
+
+def week_tiles():
+    """Every week of the season for my team: the result, the live score, or who comes next."""
+    played = week_results(s, me_id)
+    played = played.set_index("matchup_period") if not played.empty else played
+    faces = team_faces(day, version)
+    tiles = []
+    for w in mps:
+        rival = opponent_of(s, me_id, w)
+        player, nba = faces.get(rival, (None, "FA"))
+        state, text = "next", "Next" if w == start + 1 else f"{sim.dates[min(periods_map[w])]:%b %d}"
+        if w in played.index:
+            x = played.loc[w]
+            text = f"{x['W']}–{x['L']}" + (f"–{x['T']}" if x["T"] else "")
+            if not sim.periods_for(w, remaining_only=True):
+                state = "won" if x["W"] > x["L"] else "lost" if x["W"] < x["L"] else "tied"
+                text = f"{state[0].upper()} {text}"
+        if w == start:
+            state = "now"
+        tiles.append({"week": int(w), "state": state, "result": text, "opponent": teams.get(rival, "Playoffs"),
+                      "photo": ui.photo(player, 130) if player is not None else None, "color": ui.team_color(nba)})
+    return tiles
+
+
+if not demo:
+    week_strip(week_tiles(), int(mp), "week")
+
+ranking = stats_table(s["players"], ["PTS", "REB", "AST", "STL", "BLK", "3PM", "FG%", "FT%", "TO"]).set_index("player_id")
+health = sim.players["injury_status"]
+
+
+def star(team_id):
+    """Photo of the team's best player who isn't out."""
+    ids = [p for p in sim.roster_of(team_id)["player_id"] if p in ranking.index]
+    fit = [p for p in ids if health.get(p) != "OUT"] or ids
+    return ui.photo(ranking.loc[fit, "rank"].idxmin(), 500) if fit else None
+
+
+# a finished week has a real result, so there is nothing to simulate
+if not demo and not sim.periods_for(mp, remaining_only=True) and past_week.show(
+        sim, s, me_id, opp_id, mp, sorted(periods_map[mp]), opp_id == scheduled, {t: star(t) for t in (me_id, opp_id)}):
+    st.stop()
 
 periods = sim.periods_for(mp, remaining_only=remaining)
 if not periods:
-    st.warning("This week is already over. Pick a later week, or open More settings and turn off "
-               "'Only days not yet played'.")
+    st.warning("There's no result stored for this week. Pick another one.")
     st.stop()
 
 me = sim.project_team(me_id, sim.roster_of(me_id), periods, 0)
@@ -170,17 +217,6 @@ else:  # a future week, or a what-if opponent: projection only
         status=pd.cut(table["p_win"], STATUS_BINS, labels=STATUS_LABELS).astype(str))
     p_win, score, days_left = overall["p_win_matchup"], None, 0
     my_games, opp_games = overall["me_starts"], overall["opp_starts"]
-
-ranking = stats_table(s["players"], ["PTS", "REB", "AST", "STL", "BLK", "3PM", "FG%", "FT%", "TO"]).set_index("player_id")
-health = sim.players["injury_status"]
-
-
-def star(team_id):
-    """Photo of the team's best player who isn't out."""
-    ids = [p for p in sim.roster_of(team_id)["player_id"] if p in ranking.index]
-    fit = [p for p in ids if health.get(p) != "OUT"] or ids
-    return ui.photo(ranking.loc[fit, "rank"].idxmin(), 500) if fit else None
-
 
 ahead = f"{days_left} day{'s' * (days_left != 1)} left" if score else "not started"
 st.html(ui.scoreboard_html(

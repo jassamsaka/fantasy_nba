@@ -47,6 +47,8 @@ how the week is going, then the nine categories from your best chance to your wo
 fifth, since five categories win the week. Next to it: which categories to work on, which are going well and
 which to leave. Categories are Safe (≥90% to win), Ahead, Close (35–65%), Behind or Almost lost (≤10%). Another week or
 opponent shows the same view as a projection. It stays on the live week until its last day is played.
+A row of week tiles (`fantasy/week_strip.py`) opens any week; a finished week shows its real result and what each player did
+(`fantasy/past_week.py`).
 Snapshot, number of simulations and the remaining-days switch are under "More settings".
 
 ## My players (`fantasy/players.py`)
@@ -74,6 +76,11 @@ z-scores per category. Streamlit only.
 Every NBA player who has played this season (about 500) in the nine categories: per game, one fantasy week's
 totals, or season totals. Ranked over all categories, sortable, with a search that suggests names as you type and filters for NBA team and fantasy team / free agents. The daily
 collection stores them in `nba_players.parquet` and their games in `nba_game_logs.parquet`; simulations still use the 450 most owned. Streamlit only.
+Health labels (probable, questionable, doubtful, out) are read live from ESPN's injury list (`fantasy/injuries.py`).
+
+## Playoffs (`pages/6_Playoffs.py`, `fantasy/playoffs.py`)
+How many NBA games each player has in every week of the fantasy playoffs, for any team or the free agents. The rounds and
+weeks are read from the league's ESPN settings, so another league shows its own playoffs. Streamlit only.
 
 ## Betting (`pages/5_Betting.py`, `fantasy/forecast.py`)
 A forecast of every NBA game of the season by fantasy week: winner, chance, score, fair odds, and for each game all

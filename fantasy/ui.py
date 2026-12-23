@@ -9,12 +9,15 @@ from urllib.parse import quote
 import streamlit as st
 
 from .config import PRO_TEAMS
+from .injuries import COLORS, DARK_TEXT
 
 IMG = "https://a.espncdn.com/combiner/i?img=/i"
 PAGES = [("app.py", "Matchup", ":material/scoreboard:"), ("pages/4_Players.py", "Players", ":material/groups:"),
          ("pages/5_Betting.py", "Betting", ":material/casino:"), ("pages/1_Trades.py", "Trades", ":material/swap_horiz:"),
          ("pages/3_Season.py", "Season", ":material/leaderboard:"),
-         ("pages/2_Player_contributions.py", "Impact", ":material/bar_chart:")]
+         ("pages/2_Player_contributions.py", "Impact", ":material/bar_chart:"),
+         ("pages/6_Playoffs.py", "Playoffs", ":material/trophy:")]
+NL = "\n"
 MINE, THEIRS = "#1d4ed8", "#c2410c"
 # main and second colour of each NBA team
 TEAM_COLORS = {
@@ -52,8 +55,8 @@ STYLE = """<style>
   .stMainBlockContainer{padding:1rem .875rem 6.5rem}
 }
 /* scoreboard: two halves in the two sides' colours, the court below */
-.sb{container-type:inline-size;color:#fff;border-radius:1rem;overflow:hidden;position:relative;
-  background:linear-gradient(102deg,var(--a) 0 50%,var(--b) 50%);font-variant-numeric:tabular-nums}
+.sb{container-type:inline-size;color:#fff;border-radius:1rem;overflow:hidden;position:relative;isolation:isolate;
+  background:var(--a);font-variant-numeric:tabular-nums}
 .sb .row{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:.5rem;padding:1.25rem 1.5rem 0}
 .sb .who{display:flex;align-items:end;gap:1rem;min-width:0}
 .sb .who.r{flex-direction:row-reverse;text-align:right}
@@ -63,6 +66,9 @@ STYLE = """<style>
 .sb .name small{display:block;font:600 .875rem/1.3 "Sofia Sans",sans-serif;margin-top:.25rem}
 .sb .score{font:900 6rem/.85 "Sofia Sans Extra Condensed",sans-serif;padding-bottom:1rem;white-space:nowrap;text-align:center}
 .sb .score small{display:block;font:700 .9375rem/1.3 "Sofia Sans",sans-serif;margin-top:.75rem}
+/* the right side's colour starts at the ball; the slanted edge turns around the court's middle, where the ball is */
+.floor{position:relative}
+.floor::before{content:"";position:absolute;z-index:-1;top:-60rem;bottom:-60rem;left:var(--ball);width:200%;background:var(--b);transform:skewX(-12deg)}
 .sb .court{display:block;width:100%;height:auto}
 .sb .odds{display:flex;justify-content:space-between;gap:1rem;padding:.5rem 1.5rem 1rem;font-weight:700;background:rgb(0 0 0/.28)}
 @container (max-width:860px){.sb .face{width:9rem;height:6.75rem}.sb .score{font-size:4.5rem}}
@@ -74,7 +80,7 @@ STYLE = """<style>
   .sb .odds{padding:.5rem .875rem .75rem;font-size:.875rem}
 }
 /* game card: the scoreboard, small, and the whole card opens the game */
-.gc{color:#fff;border-radius:.875rem;overflow:hidden;background:linear-gradient(102deg,var(--a) 0 50%,var(--b) 50%);
+.gc{color:#fff;border-radius:.875rem;overflow:hidden;position:relative;isolation:isolate;background:var(--a);
   font-variant-numeric:tabular-nums;box-shadow:0 0 0 1px rgb(255 255 255/.14)}
 .gc .top{display:grid;grid-template-columns:auto 1fr 1fr auto;align-items:center;gap:.625rem;padding:.875rem .875rem .625rem}
 .gc .logo{width:3rem;height:3rem;padding:.25rem;border-radius:50%;background:#fff;object-fit:contain}
@@ -120,6 +126,13 @@ STYLE = """<style>
 .pc .txt{padding:.625rem 1rem .875rem;background:rgb(0 0 0/.32);position:relative}
 .pc .txt strong{display:block;font:800 1.5rem/1.05 "Sofia Sans Extra Condensed",sans-serif}
 @container (max-width:560px){.pc img{height:5.5rem}.pc .no{font-size:3rem;left:.5rem}.pc .txt{padding:.5rem;font-size:.8125rem}.pc .txt strong{font-size:1.125rem}}
+.rnd{display:flex;gap:.5rem;flex-wrap:wrap}
+.rnd>div{flex:1 1 6.5rem;display:grid;gap:.0625rem;color:#fff;background:#1d4ed8;border-radius:.75rem;padding:.625rem .875rem;font-size:.8125rem;font-variant-numeric:tabular-nums}
+.rnd>div:last-child:not(:first-child){background:#ff8a3d;color:#1a0f05}
+.rnd strong{font:900 1.5rem/1.05 "Sofia Sans Extra Condensed",sans-serif}
+.rnd b{font-size:.9375rem;margin-top:.25rem}
+.lt thead th small{display:block;font-weight:500;white-space:nowrap}
+.hp{display:inline-block;border-radius:.375rem;padding:.0625rem .4375rem;font-size:.75rem;font-weight:800;line-height:1.4}
 .prof{color:#fff;background:var(--c);border-radius:1rem;overflow:hidden;display:grid;grid-template-columns:auto 1fr;align-items:end;
   font-variant-numeric:tabular-nums;container-type:inline-size}
 .prof>img{height:14rem;width:19rem;object-fit:contain;object-position:bottom}
@@ -241,7 +254,8 @@ def two_colors(left: str, right: str) -> tuple[str, str]:
 
 
 def court_html(chance_left: float, height: int = 150) -> str:
-    """A court seen from above. The ball nears the right basket as the left side gets closer to winning."""
+    """A court seen from above. The ball nears the right basket as the left side gets closer to winning,
+    and the two sides' colours meet at the ball."""
     h, mid = height, height / 2
     key, arc = h * 0.17, h * 0.42
     x = 70 + 800 * min(max(chance_left, 0.0), 1.0)
@@ -252,20 +266,23 @@ def court_html(chance_left: float, height: int = 150) -> str:
             f'<g transform="matrix(-1 0 0 1 940 0)">{side}</g></g>'
             f'<g transform="translate({x:.0f} {mid})"><circle r="{h * .17}" fill="#ff8a3d" stroke="#0f1b3d" stroke-width="3"/>'
             f'<g fill="none" stroke="#0f1b3d" stroke-width="3" transform="scale({h * .17 / 25})"><path d="M-25 0H25M0-25V25M-17-18Q-5 0-17 18M17-18Q5 0 17 18"/></g></g></svg>')
-    return f'<img class="court" src="data:image/svg+xml,{quote(svg)}" alt="">'  # st.html drops inline svg
+    # st.html drops inline svg, so it goes in as an image
+    return f'<div class="floor" style="--ball:{x / 9.4:.1f}%"><img class="court" src="data:image/svg+xml,{quote(svg)}" alt=""></div>'
 
 
-def scoreboard_html(left: dict, right: dict, score: str, note: str, chance_left: float, colors=(MINE, THEIRS)) -> str:
-    """left / right: name, sub (small line), img (photo url or None)."""
+def scoreboard_html(left: dict, right: dict, score: str, note: str, chance_left: float, colors=(MINE, THEIRS),
+                    foot: tuple[str, str] | None = None) -> str:
+    """left / right: name, sub (small line), img (photo url or None). `foot` replaces the two chances at the bottom."""
     def who(s, side):
         img = f'<img class="face" src="{escape(s["img"])}" alt="">' if s.get("img") else ""
         return f'<div class="who {side}">{img}<div class="name">{escape(s["name"])}<small>{escape(s.get("sub", ""))}</small></div></div>'
     def pct(p):
         return "under 1%" if p < 0.01 else "over 99%" if p > 0.99 else f"{p:.0%}"
+    foot = foot or (f"{pct(chance_left)} chance to win", f"{pct(1 - chance_left)} chance to win")
     return (f'<div class="sb" style="--a:{colors[0]};--b:{colors[1]}"><div class="row">{who(left, "")}'
             f'<div class="score">{escape(score)}<small>{escape(note)}</small></div>{who(right, "r")}</div>'
-            f'{court_html(chance_left)}<div class="odds"><span>{pct(chance_left)} chance to win</span>'
-            f'<span>{pct(1 - chance_left)} chance to win</span></div></div>')
+            f'{court_html(chance_left)}<div class="odds"><span>{escape(foot[0])}</span>'
+            f'<span>{escape(foot[1])}</span></div></div>')
 
 
 def game_card_html(away: str, home: str, score: tuple[int, int], home_win: float, foot: tuple[str, str]) -> str:
@@ -306,17 +323,24 @@ def player_rows_html(rows: list[dict]) -> str:
         + f'</div><div class="end"><b>{escape(r["value"])}</b><span>{escape(r["unit"])}</span></div></div>' for r in rows)
 
 
+def health_html(label: str) -> str:
+    """Coloured tag like ESPN's; nothing for a healthy player."""
+    if label == "Healthy":
+        return ""
+    return f'<span class="hp" style="background:{COLORS[label]};color:{"#1a0f05" if label in DARK_TEXT else "#fff"}">{escape(label)}</span> '
+
+
 def top_players_html(rows: list[dict]) -> str:
-    """rows: rank, id, name, team, line."""
+    """rows: rank, id, name, team, line, health."""
     return '<div class="top3">' + "".join(
         f'<div class="pc" style="--c:{team_color(r["team"])}"><div class="no">{r["rank"]}</div>'
-        f'<img src="{escape(photo(r["id"], 420))}" alt=""><div class="txt"><strong>{escape(r["name"])}</strong>'
+        f'<img src="{escape(photo(r["id"], 420))}" alt=""><div class="txt"><strong>{escape(r["name"])}</strong>{health_html(r["health"])}'
         f'{escape(r["team"])}, {escape(r["line"])}</div></div>' for r in rows) + "</div>"
 
 
-def profile_html(player_id, name: str, team: str, line: str, stats: list[tuple[str, str]]) -> str:
+def profile_html(player_id, name: str, team: str, line: str, stats: list[tuple[str, str]], health: str = "Healthy", news: str = "") -> str:
     return (f'<div class="prof" style="--c:{team_color(team)}"><img src="{escape(photo(player_id, 600))}" alt="">'
-            f'<div class="in"><h2>{escape(name)}</h2>{escape(line)}<div class="nine">'
+            f'<div class="in"><h2>{escape(name)}</h2>{health_html(health)}{escape(line)}{"<br>" if news else ""}{escape(news)}<div class="nine">'
             + "".join(f"<div><b>{escape(v)}</b><span>{escape(k)}</span></div>" for k, v in stats) + "</div></div></div>")
 
 
@@ -358,12 +382,20 @@ def suggestion_html(give: list[dict], get: list[dict], gain: float, foot: str) -
             f'<div class="foot"><b class="{tone}">{text}% win chance</b><span>{escape(foot)}</span></div></div>')
 
 
+def rounds_html(rows: list[dict]) -> str:
+    """Playoff rounds as cards. rows: label, dates, weeks, games (None to leave out)."""
+    return '<div class="rnd">' + "".join(
+        f'<div><strong>{escape(r["label"])}</strong><span>{escape(r["dates"])}</span><span>{escape(r["weeks"])}</span>'
+        + (f'<b>{r["games"]} games</b>' if r["games"] is not None else "") + "</div>" for r in rows) + "</div>"
+
+
 def table_html(columns: list[tuple[str, str]], rows: list[dict], chosen: str, high_first: bool = True, first: str = "Team", label: str = "League table") -> str:
-    """columns: key and heading. rows: place, star (player id), team (his NBA team), name, sub, me, and
+    """columns: key and heading (a second line is shown small). rows: place, star (player id), team (his NBA team), name, sub, me, and
     cells: key -> (value, small line, "hi" / "lo" / ""). `chosen` is the column the table is ranked by,
     `high_first` the direction of the arrow in its heading."""
     arrow = " ▼" if high_first else " ▲"
-    head = "".join(f'<th scope="col" class="{"on" if k == chosen else ""}">{escape(label)}{arrow if k == chosen else ""}</th>' for k, label in columns)
+    head = "".join(f'<th scope="col" class="{"on" if k == chosen else ""}">{escape(label.partition(NL)[0])}{arrow if k == chosen else ""}'
+                   + (f"<small>{escape(label.partition(NL)[2])}</small>" if NL in label else "") + "</th>" for k, label in columns)
     body = ""
     for r in rows:
         cells = ""
