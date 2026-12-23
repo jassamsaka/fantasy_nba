@@ -81,18 +81,29 @@ export function model(D) {
       fairness: give.length && get.length ? 50 * (a > 0 && b > 0 ? Math.min(a, b) / Math.max(a, b) : 0) + 50 * (top > 0 ? Math.min(x, y) / top : 1) : 0 }
   }
 
+  const box = p => ['PTS', 'REB', 'AST'].reduce((n, c) => n + P[p].m[D.cats.find(x => x[0] === c)[1]], 0), add = (list, f) => list.reduce((n, p) => n + f(p), 0)
+  /** How much of what it sends each side keeps, the worse side: in value over nine categories, and in points, rebounds and
+   * assists once the roster is back to size. A single good fit can look fair while a team gives away far more than it gets. */
+  function keeps(moves, give, get) {
+    const value = [add(give, p => P[p].look), add(get, p => P[p].look)], side = (out, into, t) => {
+      const mine = moves.filter(m => m[0] === t)
+      return add([...into, ...mine.filter(m => m[1] === 'adds').map(m => m[2])], box) / Math.max(add([...out, ...mine.filter(m => m[1] === 'drops').map(m => m[2])], box), 1e-9)
+    }
+    return (team, partner) => [Math.min(...value) / Math.max(...value, 1e-9), Math.min(side(give, get, team), side(get, give, partner))]
+  }
+
   const combos = (list, n, from = 0) => n === 0 ? [[]] : list.slice(from).flatMap((x, i) => combos(list, n - 1, from + i + 1).map(c => [x, ...c]))
-  /** Every trade of `give` for as many players or fewer from one other team, worked out in full when it can help.
+  /** Every trade of `give` for one to three players from one other team, worked out in full when it can help.
    * `allowed` says who may come back; `progress` gets the share done. Returns null once `stale()`. */
   async function returns(team, give, allowed, stale, progress = () => {}) {
-    const all = ids.filter(t => t !== team).flatMap(t => { const pool = D.roster[t].filter(p => P[p] && allowed(p)); return give.flatMap((_, i) => combos(pool, i + 1)).map(get => [t, get]) }), found = []
+    const all = ids.filter(t => t !== team).flatMap(t => { const pool = D.roster[t].filter(p => P[p] && allowed(p)); return [1, 2, 3].flatMap(n => combos(pool, n)).map(get => [t, get]) }), found = []
     let last = performance.now()
     for (const [i, [partner, get]] of all.entries()) {
-      const mine = after(team, give, get)
+      const moves = [], mine = after(team, give, get, moves)
       // the partner's own change matters only in the weeks I play them, so a clear loss stays one
       if (outlook(team, { [team]: mine }).chance > today(team).chance - .02) {
         const e = trade(team, partner, give, get, mine)
-        found.push([partner, give, get, e.me[1].chance - e.me[0].chance, e.theirGain, e.fairness])
+        found.push([partner, give, get, e.me[1].chance - e.me[0].chance, e.theirGain, e.fairness, keeps([...moves, ...e.moves.filter(m => m[0] === partner)], give, get)(team, partner)])
       }
       if (performance.now() - last > 40) { // let the page breathe
         progress(i / all.length)

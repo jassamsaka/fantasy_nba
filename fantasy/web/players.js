@@ -17,7 +17,7 @@ function search() {
   let at = 0, ids = []
   const draw = () => {
     ids = matches(box.value); at = Math.min(at, Math.max(ids.length - 1, 0)); menu.hidden = !ids.length; box.ariaExpanded = String(!menu.hidden)
-    menu.innerHTML = ids.map((id, i) => { const p = player(id); return `<li role="option" id="o${i}" data-id="${id}" aria-selected="${i === at}">${face(id, p.nba)}${esc(p.name)}<small>${p.nba}</small></li>` }).join('')
+    menu.innerHTML = ids.map((id, i) => { const p = player(id); return `<li role="option" id="o${i}" data-id="${id}" aria-selected="${i === at}">${face(id, p.nba)}<span>${esc(p.name)}<small>${p.nba}, ${esc(teamName(p.owner))}</small></span></li>` }).join('')
     if (ids.length) box.setAttribute('aria-activedescendant', 'o' + at); else box.removeAttribute('aria-activedescendant')
   }
   const pick = id => { f.id = id; history.pushState(null, '', `?player=${id}`); draw_page() }
@@ -54,11 +54,11 @@ function show() {
   const rows = all.filter(([id]) => { const p = player(id); return (!f.nba || p.nba === f.nba) && (!f.owner || String(p.owner) === f.owner) })
   const top = rows.filter(r => r[1]).slice(0, 3)
   $('#out').innerHTML = `<p class="note">${rows.length} of ${all.length} ${f.view === 'week' ? 'players who played that week' : 'players'}. Tap a heading to sort by it.</p>
-    ${top.length === 3 ? `<div class="top3">${top.map(r => { const p = player(r[0]); return `<a class="pc" href="?player=${r[0]}" style="--c:${color(p.nba)};text-decoration:none"><div class="no">${r[1]}</div><img src="${photo(r[0], 420)}" alt=""><div class="txt"><strong>${esc(p.name)}</strong>${health(p.health)}${p.nba}, ${text('PTS', r[4])} pts, ${text('REB', r[5])} reb, ${text('AST', r[6])} ast</div></a>` }).join('')}</div>` : ''}<div id="table"></div>`
+    ${top.length === 3 ? `<div class="top3">${top.map(r => { const p = player(r[0]); return `<a class="pc" href="?player=${r[0]}" style="--c:${color(p.nba)};text-decoration:none"><div class="no">${r[1]}</div><img src="${photo(r[0], 420)}" alt=""><div class="txt"><strong>${esc(p.name)}</strong>${health(p.health)}${p.nba}, ${esc(teamName(p.owner))}<br>${text('PTS', r[4])} pts, ${text('REB', r[5])} reb, ${text('AST', r[6])} ast</div></a>` }).join('')}</div>` : ''}<div id="table"></div>`
   if (!rows.length) { $('#table').innerHTML = '<p class="off">No players here. Set the menus back to all teams.</p>'; return }
-  table($('#table'), { keep, label: 'Players', menu: false, limit: 100, cols: [['rank', 'Rank'], ...core.cats.map(c => [c, c]), ['GP', 'Games'], ['MIN', 'MIN'], ['owner', 'Fantasy team']],
-    rows: rows.map(([id, rank, gp, min, ...v]) => { const p = player(id); return { id, nba: p.nba, name: p.name, link: `?player=${id}`, me: p.owner === state.me, sub: `${health(p.health)}${p.nba}${p.injury ? ', ' + esc(p.injury.toLowerCase()) : ''}`,
-      c: { rank: [rank && -rank, rank ?? '–'], GP: [gp, gp], MIN: [min, text('MIN', min)], owner: [p.owner ? -p.owner : null, teamName(p.owner)], ...Object.fromEntries(core.cats.map((c, i) => [c, [v[i], text(c, v[i])]])) } } }) })
+  table($('#table'), { keep, label: 'Players', menu: false, limit: 100, cols: [['rank', 'Rank'], ...core.cats.map(c => [c, c]), ['GP', 'Games'], ['MIN', 'MIN']],
+    rows: rows.map(([id, rank, gp, min, ...v]) => { const p = player(id); return { id, nba: p.nba, name: p.name, link: `?player=${id}`, me: p.owner === state.me, sub: `${health(p.health)}${p.nba}, <span class="own">${esc(teamName(p.owner))}</span>${p.injury ? ', ' + esc(p.injury.toLowerCase()) : ''}`,
+      c: { rank: [rank && -rank, rank ?? '–'], GP: [gp, gp], MIN: [min, text('MIN', min)], ...Object.fromEntries(core.cats.map((c, i) => [c, [v[i], text(c, v[i])]])) } } }) })
 }
 
 function draw_page() {
