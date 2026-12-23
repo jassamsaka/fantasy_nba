@@ -44,12 +44,22 @@ def season_table(snap: dict) -> pd.DataFrame:
     w = weekly_scores(snap)
     if w.empty:
         return w
+    return rank_teams(add_categories(w.groupby("team_id")[RAW].sum().reset_index(), snap["meta"]["category_ids"]), snap)
+
+
+def week_table(snap: dict, week: int) -> pd.DataFrame:
+    """The same table for one played or live week."""
+    w = weekly_scores(snap)
+    return rank_teams(w[w["matchup_period"] == week].reset_index(drop=True), snap)
+
+
+def rank_teams(t: pd.DataFrame, snap: dict) -> pd.DataFrame:
+    """Add team name, rank_{category} and avg_rank to per-team category values, best team first."""
     cat_ids = snap["meta"]["category_ids"]
-    t = add_categories(w.groupby("team_id")[RAW].sum().reset_index(), cat_ids)
     t["team"] = t["team_id"].map(snap["teams"].set_index("team_id")["name"])
     for c in ordered_categories(cat_ids):
         lower = any(CATEGORIES[i].get("lower_is_better") for i in cat_ids if CATEGORIES[i]["name"] == c)
-        t[f"rank_{c}"] = t[c].rank(ascending=lower, method="min").astype(int)
+        t[f"rank_{c}"] = t[c].rank(ascending=lower, method="min", na_option="bottom").astype(int)
     t["avg_rank"] = t[[f"rank_{c}" for c in ordered_categories(cat_ids)]].mean(axis=1)
     return t.sort_values("avg_rank").reset_index(drop=True)
 

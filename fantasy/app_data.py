@@ -6,6 +6,9 @@ import streamlit as st
 
 from . import store
 from .demo import demo_league
+from .nba_players import team_stars
+from .outlook import SeasonOutlook
+from .players import ordered_categories
 from .projection import Simulator
 
 DATA_ROOT = Path(os.getenv("FANTASY_DATA", store.DATA_DIR))
@@ -25,3 +28,17 @@ def load(day, version=None):
 def simulator(day, version, demo, n_sims):
     snap = load(day, version)
     return Simulator(demo_league(snap) if demo else snap, n_sims=n_sims)
+
+
+@st.cache_resource(show_spinner="Playing out the rest of the season…", max_entries=2)
+def season_outlook(day, version):
+    return SeasonOutlook(simulator(day, version, False, 1000))
+
+
+@st.cache_data(show_spinner=False, max_entries=3)
+def team_faces(day, version) -> dict[int, tuple[int, str]]:
+    """team_id -> (player id, NBA team) of its best healthy player, used as the team's picture."""
+    snap = load(day, version)
+    stars = team_stars(snap["players"], snap["rosters"], ordered_categories(snap["meta"]["category_ids"]))
+    nba = snap["players"].set_index("player_id")["pro_team"]
+    return {t: (p, nba[p]) for t, p in stars.items()}

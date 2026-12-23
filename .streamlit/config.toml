@@ -1,11 +1,26 @@
-# accent = the "me" blue used across charts (Streamlit default red reads as "loss" here).
-# Set per mode: a plain [theme] locks the app to light, while these two follow the system
-# setting and keep the light/dark switch in the app's ⋮ menu. Dark colours match the Pages report.
+# "Painted court": saturated court blue, ball orange, and chalk white or black, with condensed scoreboard numerals.
+# Colours are set per mode so the light/dark switch in the ⋮ menu keeps working.
+[client]
+showSidebarNavigation = false  # fantasy/ui.py draws the page tabs (bottom bar on phones)
+toolbarMode = "viewer"
+
+[theme]
+font = "Sofia Sans:https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400;600;700;800&display=swap"
+headingFont = "Sofia Sans Extra Condensed:https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@700;800;900&display=swap"
+headingFontWeights = [900, 800, 800, 800, 700, 700]
+headingFontSizes = ["3rem", "2.25rem", "1.75rem", "1.5rem", "1.25rem", "1.125rem"]
+baseRadius = "0.625rem"
+
 [theme.light]
-primaryColor = "#2a78d6"
+primaryColor = "#1d4ed8"
+backgroundColor = "#edf1fb"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#0f1b3d"
+borderColor = "#c9d3ee"
 
 [theme.dark]
-primaryColor = "#3987e5"
-backgroundColor = "#121211"
-secondaryBackgroundColor = "#1a1a19"
-textColor = "#f0efec"
+primaryColor = "#6ea8ff"
+backgroundColor = "#000000"
+secondaryBackgroundColor = "#17181c"
+textColor = "#f5f5f7"
+borderColor = "#34363d"

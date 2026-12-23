@@ -1,68 +1,27 @@
-"""Season so far: league table per category, my category record, and weekly trends."""
-import numpy as np
+"""Season so far: the league table, ranked by any category, and any team's categories and weeks."""
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from fantasy import store
-from fantasy.app_data import DATA_ROOT, load, snapshot_version
+from fantasy import store, ui
+from fantasy.app_data import DATA_ROOT, load, season_outlook, snapshot_version, team_faces
+from fantasy.home_view import plain
 from fantasy.players import ordered_categories
-from fantasy.season import category_record, season_table, week_results, weekly_ranks, weekly_scores
+from fantasy.season import category_record, rank_teams, season_table, week_results, week_table, weekly_scores
 
-# Diverging: blue = good rank / win, red = bad rank / loss, gray midpoint; my series blue, league gray.
-GOOD, BAD, MID, ME, OTHER = "#2a78d6", "#e34948", "#e6e5e0", "#2a78d6", "#8a8984"
+ME, OTHER = "#3b82f6", "#8a8984"
+OVERALL = "Overall"
 
-st.set_page_config(page_title="Season", layout="wide")
+ui.page("Season", "Season")
 
 
 def fmt(c, v):
     return "–" if v is None or pd.isna(v) else f"{v:.1%}" if c.endswith("%") else f"{v:,.0f}"
 
 
-def rank_heatmap(t: pd.DataFrame, cats: list[str], me_id: int, n: int):
-    """Teams x categories coloured by league rank (1 = best); cell text = season value and rank."""
-    rows = t.iloc[::-1]
-    z = rows[[f"rank_{c}" for c in cats]].to_numpy(float)
-    text = [[f"{fmt(c, r[c])}<br>#{int(r[f'rank_{c}'])}" for c in cats] for _, r in rows.iterrows()]
-    labels = [f"{'▶ ' if tid == me_id else ''}{name}  (avg #{a:.1f})"
-              for tid, name, a in zip(rows["team_id"], rows["team"], rows["avg_rank"])]
-    fig = go.Figure(go.Heatmap(
-        z=z, x=cats, y=labels, zmin=1, zmax=n, xgap=2, ygap=2, colorscale=[[0, GOOD], [0.5, MID], [1, BAD]],
-        showscale=False, text=text, texttemplate="%{text}", textfont=dict(size=11),
-        hovertemplate="<b>%{y}</b><br>%{x}: %{text}<extra></extra>"))
-    fig.update_layout(height=70 + 42 * len(rows), margin=dict(l=10, r=10, t=30, b=10),
-                      xaxis=dict(side="top", showgrid=False), yaxis=dict(showgrid=False))
-    return fig
-
-
-def results_heatmap(r: pd.DataFrame, cats: list[str]):
-    """Weeks x categories: W blue, L red, T gray; cell text = my value vs theirs."""
-    rows = r.iloc[::-1]
-    code = {"W": 1, "T": 0, "L": -1}
-    z = [[code[x[f"res_{c}"]] for c in cats] for _, x in rows.iterrows()]
-    text = [[f"<b>{x[f'res_{c}']}</b><br>{fmt(c, x[f'me_{c}'])}<br>{fmt(c, x[f'opp_{c}'])}" for c in cats]
-            for _, x in rows.iterrows()]
-    labels = [f"Week {x['matchup_period']} vs {x['opponent']}  {x['W']}–{x['L']}–{x['T']}"
-              + ("" if x["final"] else " (in progress)") for _, x in rows.iterrows()]
-    fig = go.Figure(go.Heatmap(z=z, x=cats, y=labels, zmin=-1, zmax=1, xgap=2, ygap=2, showscale=False,
-                               colorscale=[[0, BAD], [0.5, MID], [1, GOOD]], text=text, texttemplate="%{text}",
-                               textfont=dict(size=11), hovertemplate="<b>%{y}</b><br>%{x}: %{text}<extra></extra>"))
-    fig.update_layout(height=70 + 62 * len(rows), margin=dict(l=10, r=10, t=30, b=10),
-                      xaxis=dict(side="top", showgrid=False), yaxis=dict(showgrid=False))
-    return fig
-
-
-def ranks_heatmap(wr: pd.DataFrame, cats: list[str], n: int, live: int | None):
-    rows = wr.iloc[::-1]
-    z = rows[cats].to_numpy(float)
-    labels = [f"Week {mp}" + (" (in progress)" if mp == live else "") for mp in rows["matchup_period"]]
-    fig = go.Figure(go.Heatmap(z=z, x=cats, y=labels, zmin=1, zmax=n, xgap=2, ygap=2, showscale=False,
-                               colorscale=[[0, GOOD], [0.5, MID], [1, BAD]],
-                               text=[["–" if np.isnan(v) else f"#{int(v)}" for v in r] for r in z],
-                               texttemplate="%{text}", hovertemplate="%{y} · %{x}: %{text}<extra></extra>"))
-    fig.update_layout(height=70 + 36 * len(rows), margin=dict(l=10, r=10, t=30, b=10),
-                      xaxis=dict(side="top", showgrid=False), yaxis=dict(showgrid=False))
-    return fig
+def nth(n):
+    n = int(n)
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
 days = store.list_snapshots(DATA_ROOT)
@@ -70,74 +29,164 @@ if not days:
     st.error("No data yet. Run `python -m fantasy.collect`.")
     st.stop()
 day = days[-1]
-snap = load(day, snapshot_version(day))
+version = snapshot_version(day)
+snap = load(day, version)
 if snap["rosters"].empty or snap["matchups"].empty:
     st.info("The season view needs a real league snapshot with matchups.")
     st.stop()
-teams = snap["teams"].set_index("team_id")["name"].to_dict()
-with st.sidebar:
+info = snap["teams"].set_index("team_id")
+teams = info["name"].to_dict()
+faces = team_faces(day, version)
+with st.popover("Change team", icon=":material/tune:"):
     default_me = snap["meta"].get("team_id") or next(iter(teams))
     me_id = st.selectbox("My team", list(teams), index=list(teams).index(default_me), format_func=teams.get)
 
 cats = ordered_categories(snap["meta"]["category_ids"])
 table = season_table(snap)
+table["place"] = table["avg_rank"].rank(method="min").astype(int)
 results = week_results(snap, me_id)
-record = category_record(results, cats)
-live = next((int(r["matchup_period"]) for _, r in results.iterrows() if not r["final"]), None)
-n = len(table)
+record = category_record(results, cats).set_index("category")
+done = results[results["final"]]
+live = next((int(w) for w in results.loc[~results["final"], "matchup_period"]), None)
 mine = table[table["team_id"] == me_id].iloc[0]
 
-st.title("Season so far")
-st.caption(f"ESPN's recorded totals through {day} · FG%/FT% = total makes ÷ attempts · "
-           + (f"week {live} is in progress: counted in totals and ranks, not yet in the win–loss record"
-              if live else "all weeks final"))
 
-done = results[results["final"]]
-k = st.columns(4)
-k[0].metric("Matchup record", f"{int((done['W'] > done['L']).sum())}–{int((done['W'] < done['L']).sum())}–"
-            f"{int((done['W'] == done['L']).sum())}", help="Completed weeks: won–lost–tied")
-k[1].metric("Category record", f"{record['W'].sum()}–{record['L'].sum()}–{record['T'].sum()}",
-            help="Every category of every completed week")
-k[2].metric("Average category rank", f"#{mine['avg_rank']:.1f} of {n}",
-            help=f"League position by average rank: #{int(table.index[table['team_id'] == me_id][0]) + 1}")
-ranks = {c: int(mine[f"rank_{c}"]) for c in cats}
-best = sorted(cats, key=ranks.get)
-k[3].metric("Best / worst", f"{best[0]} #{ranks[best[0]]} · {best[-1]} #{ranks[best[-1]]}")
+def face(team_id):
+    player, nba = faces.get(int(team_id), (None, "FA"))
+    return {"star": player, "team": nba}
 
-st.subheader("League table")
-st.caption("Season totals for every team, coloured by league rank in each category (blue = top, red = bottom). "
-           "Teams are ordered by their average rank across categories. TO: fewest is #1.")
-st.plotly_chart(rank_heatmap(table, cats, me_id, n), width="stretch", config={"displayModeBar": False}, key="table")
 
-st.subheader("My category record")
-wlt = record.set_index("category")
-st.dataframe(pd.DataFrame([[f"{wlt.at[c, 'W']}–{wlt.at[c, 'L']}–{wlt.at[c, 'T']}" for c in cats],
-                           [f"#{ranks[c]}" for c in cats]], columns=cats, index=["W–L–T", "Season rank"]),
-             width="stretch")
-st.plotly_chart(results_heatmap(results, cats), width="stretch", config={"displayModeBar": False}, key="results")
-st.caption("Each week's result per category: your total on top, your opponent's below.")
+# ----------------------------------------------------------------- my season
+won, lost = int((done["W"] > done["L"]).sum()), int((done["W"] < done["L"]).sum())
+tied = len(done) - won - lost
+star = face(me_id)
+if star["star"] is not None:
+    st.html(ui.profile_html(star["star"], teams[me_id], star["team"], "Won, lost and tied so far this season.", [
+        ("Weeks", f"{won}–{lost}" + (f"–{tied}" if tied else "")),
+        ("Categories", f"{record['W'].sum()}–{record['L'].sum()}–{record['T'].sum()}"),
+        ("Overall place", nth(mine["place"]))]))
 
-st.subheader("Weekly trend")
-tab_rank, tab_totals = st.tabs(["Rank per week", "Totals per week"])
-with tab_rank:
-    st.plotly_chart(ranks_heatmap(weekly_ranks(snap, me_id), cats, n, live), width="stretch",
-                    config={"displayModeBar": False}, key="ranks")
-    st.caption("Your league rank in each category, week by week.")
-with tab_totals:
+# -------------------------------------------------------------- league table
+st.title("League table")
+bar = st.container(horizontal=True, vertical_alignment="bottom", gap="medium")
+by = bar.pills("Rank teams by", [OVERALL, *cats], default=OVERALL) or OVERALL
+order = bar.segmented_control("Order", ["Best first", "Worst first"], default="Best first") or "Best first"
+
+played = sorted(int(w) for w in weekly_scores(snap)["matchup_period"].unique())
+last_week = max(int(w) for w in snap["meta"]["matchup_periods"])
+now = played[-1]
+
+
+def go_to(step):
+    st.session_state["table_week"] = min(max(st.session_state["table_week"] + step, played[0]), last_week)
+
+
+span = st.segmented_control("Show", ["Season", "Weekly"], default="Season") or "Season"
+week = None
+if span == "Weekly":
+    st.session_state["table_week"] = week = st.session_state.get("table_week", now)
+    names = {now - 1: ", last week", now: ", this week", now + 1: ", next week"}
+    bar = st.container(horizontal=True, vertical_alignment="center", gap="small")
+    bar.button("", help="Previous week", icon=":material/chevron_left:", key="week_back", on_click=go_to, args=(-1,), disabled=week <= played[0])
+    week = bar.selectbox("Week", range(played[0], last_week + 1), key="table_week", width=200, label_visibility="collapsed",
+                       format_func=lambda w: f"Week {w}{names.get(w, '')}")
+    bar.button("", help="Next week", icon=":material/chevron_right:", key="week_next", on_click=go_to, args=(1,), disabled=week >= last_week)
+
+# team -> (opponent, categories won, lost, tied) in the chosen week; the score is missing before it starts
+games, coming = {}, False
+if week is None:
+    shown = table
+elif week in played:
+    shown = week_table(snap, week)
+    for t in teams:
+        r = week_results(snap, t).set_index("matchup_period")
+        if week in r.index:
+            tied = f"–{r.at[week, 'T']}" if r.at[week, "T"] else ""
+            games[t] = f"{r.at[week, 'W']}–{r.at[week, 'L']}{tied} v {r.at[week, 'opponent']}"
+else:
+    coming = True
+    model = season_outlook(day, version)
+    if week not in model.weeks:
+        st.info(f"There's no forecast for week {week} yet.")
+        st.stop()
+    shown = rank_teams(model.forecast(week), snap)
+    games = {t: f"v {teams[model.opponent[week, t]]}" if model.opponent.get((week, t)) in teams else "opponent not known yet" for t in teams}
+shown["place"] = shown["avg_rank"].rank(method="min").astype(int)
+
+
+def tone(place):
+    """Blue for the top third of the league, orange for the bottom third."""
+    return "hi" if place <= len(shown) / 3 else "lo" if place > len(shown) * 2 / 3 else ""
+
+
+rows = []
+for _, t in shown.iterrows():
+    record_line = "–".join(str(int(info.at[t["team_id"], k])) for k in ("wins", "losses", "ties"))
+    cells = {c: (fmt(c, t[c]), nth(t[f"rank_{c}"]), tone(t[f"rank_{c}"])) for c in cats}
+    cells[OVERALL] = (f"{t['avg_rank']:.1f}", "", tone(t["place"]))
+    rows.append({"name": t["team"], "me": t["team_id"] == me_id, **face(t["team_id"]), "cells": cells,
+                 "sub": record_line if week is None else games.get(t["team_id"], ""),
+                 "place": int(t["place"] if by == OVERALL else t[f"rank_{by}"])})
+rows.sort(key=lambda r: r["place"], reverse=order == "Worst first")
+st.html(ui.table_html([(OVERALL, "AVG"), *((c, c) for c in cats)], rows, by, order == "Best first"))
+st.caption((f"**Forecast** for week {week}, from today's rosters and the games on the schedule. " if coming
+            else "Season totals. " if week is None else f"Week {week} totals. ")
+           + "AVG is the average place over the nine categories. Blue is the top third of the league, orange the bottom third."
+           + (f" Week {live} is still being played." if live and week in (None, live) else ""))
+
+
+def pick_team(title, key):
+    """A heading with a team menu next to it; starts on my team. Returns the chosen team's id."""
+    a, b = st.columns([2, 1], vertical_alignment="bottom")
+    a.header(title)
+    return b.selectbox("Team", list(teams), index=list(teams).index(me_id), format_func=teams.get, key=f"{key}-{me_id}")
+
+
+# ---------------------------------------------------------------- categories
+who = pick_team("Categories", "category-team")
+theirs = week_results(snap, who)
+theirs = theirs[theirs["final"]]
+rec = category_record(theirs, cats).set_index("category")
+places = table[table["team_id"] == who].iloc[0]
+st.caption(f"Weeks {teams[who]} won, lost and tied in each category, strongest first. The corner shows the place in the league.")
+
+
+def shade(c):
+    """Blue where the team wins most weeks, orange where it loses most, slate in between."""
+    games = max(rec.loc[c, ["W", "L", "T"]].sum(), 1)
+    share = (rec.at[c, "W"] + rec.at[c, "T"] / 2) / games
+    return "#1d4ed8" if share >= 0.6 else "#b83c0a" if share <= 0.4 else "#475569"
+
+
+st.html(ui.category_cards_html([
+    {"name": c, "place": nth(places[f"rank_{c}"]), "color": shade(c),
+     "record": f"{rec.at[c, 'W']}–{rec.at[c, 'L']}" + (f"–{rec.at[c, 'T']}" if rec.at[c, "T"] else ""),
+     "results": [(int(r["matchup_period"]), r[f"res_{c}"]) for _, r in theirs.iterrows()]}
+    for c in sorted(cats, key=lambda c: (-(rec.at[c, "W"] + rec.at[c, "T"] / 2), places[f"rank_{c}"]))]))
+
+# --------------------------------------------------------------------- weeks
+who = pick_team("Weeks", "week-team")
+by_name = {v: k for k, v in teams.items()}
+st.html(ui.weeks_html([
+    {**face(by_name.get(r["opponent"], -1)), "name": r["opponent"], "score": f"{r['W']}–{r['L']}" + (f"–{r['T']}" if r["T"] else ""),
+     "sub": f"Week {r['matchup_period']}, " + ("still playing" if not r["final"] else "won" if r["W"] > r["L"]
+                                               else "lost" if r["W"] < r["L"] else "tied"),
+     "cats": [(c, r[f"res_{c}"], f"{plain(c)}: {fmt(c, r[f'me_{c}'])} to {fmt(c, r[f'opp_{c}'])}") for c in cats]}
+    for _, r in week_results(snap, who).iloc[::-1].iterrows()]))
+st.caption(f"{teams[who]} against each opponent. Blue categories are the ones {teams[who]} won. Hover over one to see both totals.")
+
+with st.expander("My weekly totals against the league"):
+    pick = st.pills("Category", cats, default=cats[0], key="trend") or cats[0]
     w = weekly_scores(snap)
-    cols = st.columns(3)
-    for i, c in enumerate(cats):
-        league_med = w.groupby("matchup_period")[c].median()
-        mine_w = w[w["team_id"] == me_id].set_index("matchup_period")[c]
-        fig = go.Figure()
-        fig.add_trace(go.Scatter(x=league_med.index, y=league_med.values, name="League median", mode="lines+markers",
-                                 line=dict(color=OTHER, width=2, dash="dot"), marker=dict(size=8)))
-        fig.add_trace(go.Scatter(x=mine_w.index, y=mine_w.values, name=teams[me_id], mode="lines+markers",
-                                 line=dict(color=ME, width=2), marker=dict(size=8)))
-        fig.update_layout(title=dict(text=f"<b>{c}</b>", font=dict(size=14)), height=220,
-                          margin=dict(l=10, r=10, t=40, b=20), hovermode="x unified",
-                          legend=dict(orientation="h", y=-0.25), xaxis=dict(title=None, dtick=1),
-                          yaxis=dict(tickformat=".1%" if c.endswith("%") else ",.0f"))
-        cols[i % 3].plotly_chart(fig, width="stretch", config={"displayModeBar": False}, key=f"trend-{c}")
-    st.caption("Your weekly totals (blue) against the league median (dotted)."
-               + (f" Week {live} is partial." if live else ""))
+    if live:
+        w = w[w["matchup_period"] != live]
+    middle = w.groupby("matchup_period")[pick].median()
+    me_w = w[w["team_id"] == me_id].set_index("matchup_period")[pick]
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=middle.index, y=middle.values, name="Middle of the league", mode="lines+markers",
+                             line=dict(color=OTHER, width=2, dash="dot"), marker=dict(size=8)))
+    fig.add_trace(go.Scatter(x=me_w.index, y=me_w.values, name=teams[me_id], mode="lines+markers",
+                             line=dict(color=ME, width=3), marker=dict(size=9)))
+    fig.update_layout(height=300, margin=dict(l=10, r=10, t=10, b=10), hovermode="x unified", legend=dict(orientation="h", y=1.15),
+                      xaxis=dict(title="Week", dtick=1), yaxis=dict(tickformat=".1%" if pick.endswith("%") else ",.0f"))
+    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
