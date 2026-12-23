@@ -116,6 +116,25 @@ def parse_pro_schedule(data) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def parse_games(data) -> pd.DataFrame:
+    """One row per NBA game: game_id, period (scoring period), start (ET), home and away team ids."""
+    games = {g["id"]: {"game_id": g["id"], "period": int(period),
+                       "start": datetime.fromtimestamp(g["date"] / 1000, ET).replace(tzinfo=None),
+                       "home": g["homeProTeamId"], "away": g["awayProTeamId"]}
+             for team in data["settings"]["proTeams"]
+             for period, day in team.get("proGamesByScoringPeriod", {}).items() for g in day}
+    return pd.DataFrame(games.values()).sort_values(["start", "game_id"], ignore_index=True)
+
+
+def parse_game_logs(pool, season: int) -> pd.DataFrame:
+    """Every game this season with the team the player was on that day (he may have been traded since)."""
+    rows = [{"player_id": e["player"]["id"], "season": season, "scoring_period": s["scoringPeriodId"],
+             "game_id": int(s["externalId"]), "team": s["proTeamId"], **_stat_row(s["stats"])}
+            for e in pool for s in e["player"].get("stats", [])
+            if s.get("statSplitTypeId") == 5 and s.get("stats") and s["seasonId"] == season]
+    return pd.DataFrame(rows, columns=["player_id", "season", "scoring_period", "game_id", "team", *RAW_STATS])
+
+
 def parse_players(pool, season: int) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return (players, game_logs) frames from a kona_player_info response."""
     players, logs = [], []
@@ -127,6 +146,7 @@ def parse_players(pool, season: int) -> tuple[pd.DataFrame, pd.DataFrame]:
             "name": p["fullName"],
             "pro_team_id": p.get("proTeamId", 0),
             "pro_team": PRO_TEAMS.get(p.get("proTeamId", 0), "FA"),
+            "position": p.get("defaultPositionId", 0),  # 1 PG, 2 SG, 3 SF, 4 PF, 5 C
             "eligible_slots": [s for s in p.get("eligibleSlots", [])],
             "injury_status": p.get("injuryStatus") or "ACTIVE",
             "expected_return": pd.Timestamp(*expected[:3]).date() if expected else None,

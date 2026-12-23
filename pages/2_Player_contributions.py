@@ -1,14 +1,14 @@
 """Every team's players (and free agents): how each one helps or hurts every category this season."""
 import streamlit as st
 
-from fantasy import store
-from fantasy.app_data import DATA_ROOT, load, simulator, snapshot_version
-from fantasy.contrib_view import category_weights, show_contributions, show_fit, team_heatmap
+from fantasy import store, ui
+from fantasy.app_data import DATA_ROOT, load, simulator, snapshot_version, team_faces
+from fantasy.contrib_view import category_weights, show_contributions, show_fit, show_teams
 from fantasy.fit import FitModel
 from fantasy.players import free_agent_contributions, ordered_categories, roster_contributions, team_overview
 from fantasy.projection import next_matchup_period
 
-st.set_page_config(page_title="Player contributions", layout="wide")
+ui.page("Impact", "Impact")
 
 FREE_AGENTS = -1
 
@@ -48,40 +48,45 @@ mp = snap["meta"].get("current_matchup_period") or next_matchup_period(snap["met
 if not sim.periods_for(mp):
     mp = next_matchup_period(snap["meta"])
 
-st.title("Player contributions")
-st.caption(f"This season's games only · data from {day} · week view = week {mp}")
-
 cats = ordered_categories(sim.cat_ids)
+even = {c: 1.0 for c in cats}
+faces = team_faces(day, version)
+
+
+def team_name(t):
+    return "Free agents" if t == FREE_AGENTS else teams[t] + (" (you)" if t == me_id else "")
+
+
+st.title("Impact")
+st.caption(f"How every player helps or hurts his team, from this season's games through {day}.")
 weights = category_weights(cats)
-with st.expander("Teams at a glance", expanded=True):
-    st.caption("Each team's roster summed (season so far, per game, every rostered player). "
-               "Blue = the roster is strong in that category, red = weak. Totals count all 9 categories for "
-               "every team; your weights only change your own row's second number.")
-    st.plotly_chart(team_heatmap(overview(day, version), cats, me_id, weights), width="stretch",
-                    config={"displayModeBar": False}, key="overview")
 
-options = [t for t in teams if t != me_id] + [FREE_AGENTS] + ([me_id] if me_id in teams else [])
-pick = st.selectbox("Team", options, format_func=lambda t: "Free agents" if t == FREE_AGENTS
-                    else teams[t] + (" (you)" if t == me_id else ""))
+st.header("Teams at a glance")
+show_teams(overview(day, version), faces, cats, me_id, weights)
+
+# ------------------------------------------------------ one team's players
+a, b = st.columns([2, 1], vertical_alignment="bottom")
+a.header("Player contributions")
+everyone = ([me_id] if me_id in teams else []) + [t for t in teams if t != me_id]
+pick = b.selectbox("Team", [*everyone, FREE_AGENTS], format_func=team_name)
 contrib = team_contrib(day, version, pick, mp)
-
 if pick == FREE_AGENTS:
     c1, c2 = st.columns([1, 2])
     n = c1.slider("Players shown", 10, 60, 25, step=5)
     min_gp = c2.slider("Minimum games played", 1, int(max(contrib["gp"].max(), 1)), 1)
     contrib = contrib[contrib["gp"] >= min_gp].head(n)
-    show_contributions(sim, contrib, weekly_note="the free-agent list", key="fa", summary=False,
-                       weights=weights)
-elif pick == me_id:
-    show_contributions(sim, contrib, weekly_note="this roster", key=f"team-{pick}", weights=weights)
-else:
-    st.caption(f"Totals for {teams[pick]}'s players count all 9 categories equally (your punt is yours, not "
-               "theirs). Your weights apply in the 'If they played for' section below.")
-    show_contributions(sim, contrib, weekly_note="this roster", key=f"team-{pick}",
-                       weights={c: 1.0 for c in cats})
+# the weights are my strategy, so they count for my team and the players I could pick up
+show_contributions(sim, contrib, weekly_note="this roster", key=f"team-{pick}", summary=pick != FREE_AGENTS,
+                   weights=weights if pick in (me_id, FREE_AGENTS) else even)
 
-if pick != me_id and me_id in teams:
-    st.divider()
-    st.subheader(f"If they played for {teams[me_id]}")
-    show_fit(fit_model(day, version), sim, me_id, contrib, team_contrib(day, version, me_id, mp), weights,
-             key=f"fit-{pick}")
+# ----------------------------------------------- the same players elsewhere
+st.header("If they played for another team")
+a, b = st.columns(2)
+team = b.selectbox("Would play for", everyone, format_func=team_name)
+sources = [FREE_AGENTS, *(t for t in everyone if t != team)]
+source = a.selectbox("Players from", sources, index=sources.index(pick) if pick in sources else 0, format_func=team_name)
+candidates = contrib if source == pick else team_contrib(day, version, source, mp)
+if source == FREE_AGENTS and source != pick:
+    candidates = candidates.head(25)
+show_fit(fit_model(day, version), sim, team, teams[team], candidates, team_contrib(day, version, team, mp),
+         weights if team == me_id else even, key=f"fit-{team}")
