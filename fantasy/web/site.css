@@ -40,6 +40,9 @@ summary{cursor:pointer;font-weight:700}details li{margin:.25rem 0}
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.875rem;margin:.5rem 0}
 .cards a{text-decoration:none;color:inherit;border-radius:.875rem;transition:transform .15s}.cards a:hover{transform:translateY(-2px)}
 .box{border:1px solid var(--line);background:var(--card);border-radius:.875rem;padding:.75rem}.box .btn{width:100%;margin-top:.625rem}
+.box{display:flex;flex-direction:column}.box .btn{margin-top:auto}
+.why{font-size:.8125rem;margin:.5rem 0 .625rem}.why p{margin:.25rem 0;display:flex;flex-wrap:wrap;gap:0 .625rem}.why span{color:var(--soft)}
+.why .up{color:light-dark(#157f3d,#4ade80)}.why .down{color:light-dark(#b42318,#ff9b8f)}
 .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.625rem;margin:1rem 0}
 .facts div{background:var(--card);border:1px solid var(--line);border-radius:.75rem;padding:.5rem .875rem;font-size:.875rem}
 .facts b{display:block;font:900 1.75rem/1.1 var(--st-heading-font);font-variant-numeric:tabular-nums}

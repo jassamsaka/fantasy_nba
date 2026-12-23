@@ -1,4 +1,4 @@
-import { $, core, main, load, page, state, teams, teamName, teamOptions, player, photo, color, face, health, esc, select, pct } from './site.js'
+import { $, core, main, load, page, state, teams, teamName, teamOptions, player, photo, color, face, health, esc, select, list, pct } from './site.js'
 import board from './trade_board.js'
 import { model } from './trade_model.js'
 
@@ -34,10 +34,20 @@ function draw() {
   effect()
 }
 
+/** What a suggested trade does for my team: the weak spots it fixes, then the categories I'd win more and less often. */
+function summary(partner, give, get) {
+  const [a, b] = M.trade(state.me, partner, give, get).me
+  const moves = D.show.map(c => [c, Math.round(100 * (b.cats[c] - a.cats[c])), a.cats[c]]).filter(m => Math.abs(m[1]) >= 2).sort((x, y) => y[1] - x[1])
+  const up = moves.filter(m => m[1] > 0), down = moves.filter(m => m[1] < 0).reverse(), weak = up.filter(m => m[2] < .45 && m[1] >= 3).slice(0, 3)
+  const line = (label, list, tone) => list.length ? `<p><span>${label}</span>${list.map(([c, n]) => `<b class="${tone}">${c} ${n > 0 ? '+' : ''}${n}%</b>`).join('')}</p>` : ''
+  return `<div class="why">${weak.length ? `<p>Helps where you’re weak: ${list(weak.map(([c, , p]) => `${c} (${pct(p)} now)`))}.</p>` : up.length ? `<p>Lifts your ${list(up.slice(0, 2).map(m => m[0]))} most.</p>` : ''}
+    ${line('You win more', up, 'up')}${line('You win less', down, 'down')}</div>`
+}
+
 async function ideas() {
   const all = await load(`ideas/${state.me}`), people = ids => `<div>${ids.map(id => `<div class="p">${face(id, player(id).nba)}${esc(player(id).name)}</div>`).join('')}</div>`
   const found = all[f.hurt ? 1 : 0].filter(r => f.size[r[1].length] && r[5] >= f.fair && (!f.both || r[4] > 0) && (!f.from || r[0] === +f.from)).sort((a, b) => SORTS[f.sort](b) - SORTS[f.sort](a)).slice(0, 6)
-  $('#ideas').innerHTML = found.length ? found.map((r, i) => { const [t, k] = points(r[3]); return `<div class="box"><div class="sg fx"><div class="swp">${people(r[1])}<b>⇄</b>${people(r[2])}</div><div class="foot"><b class="${k}">${t}% win chance</b><span>${esc(teamName(r[0]))}, fairness ${r[5].toFixed(0)}</span></div></div><button type="button" class="btn" data-i="${i}">Try it</button></div>` }).join('')
+  $('#ideas').innerHTML = found.length ? found.map((r, i) => { const [t, k] = points(r[3]); return `<div class="box"><div class="sg fx"><div class="swp">${people(r[1])}<b>⇄</b>${people(r[2])}</div><div class="foot"><b class="${k}">${t}% win chance</b><span>${esc(teamName(r[0]))}, fairness ${r[5].toFixed(0)}</span></div>${summary(r[0], r[1], r[2])}</div><button type="button" class="btn" data-i="${i}">Try it</button></div>` }).join('')
     : '<p class="off" style="grid-column:1/-1">No trade fits these choices. Lower the minimum fairness or pick all teams.</p>'
   $('#ideas').onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; [f.partner, f.give, f.get] = found[b.dataset.i]; $('#partner').value = f.partner; draw(); $('#build').scrollIntoView({ behavior: 'smooth' }) }
 }
@@ -49,7 +59,7 @@ await page(async () => {
   const others = teamOptions().slice(1)
   main.innerHTML = `<h1 id="build">Trades</h1><div class="ctl">${select('Trade with', others, f.partner, 'partner')}</div>
     <div class="wide even"><div><div class="tb" id="board"></div><p class="note">Games: what each player has left from week ${D.weeks[0]} to the end of the playoffs (${D.end}).</p></div><section><h2 style="margin-top:0">What it does to your team</h2><div id="effect"></div></section></div>
-    <h2>Good for your team</h2><div class="ctl">${select('Sort by', [['me', 'Best for me'], ['mutual', 'Most mutual'], ['fair', 'Fairest']], f.sort, 'sort')}${select('Trade partner', [['', 'All teams'], ...others], '', 'from')}
+    <h2>Good for your team</h2><p class="note">Each trade is tried in every week you have left, against your real opponents. The percentages show how much more or less often you’d win a week, and each category.</p><div class="ctl">${select('Sort by', [['me', 'Best for me'], ['mutual', 'Most mutual'], ['fair', 'Fairest']], f.sort, 'sort')}${select('Trade partner', [['', 'All teams'], ...others], '', 'from')}
     <label class="f">Minimum fairness <span id="fv">${f.fair}</span><input type="range" id="fair" min="0" max="100" step="5" value="${f.fair}"></label>
     ${[[1, '1-for-1'], [2, '2-for-2']].map(([n, l]) => `<label class="c"><input type="checkbox" data-n="${n}"${f.size[n] ? ' checked' : ''}>${l}</label>`).join('')}
     <label class="c"><input type="checkbox" id="both"${f.both ? ' checked' : ''}>Only if it helps both teams</label><label class="c"><input type="checkbox" id="inj"${f.hurt ? ' checked' : ''}>Include injured players</label></div>

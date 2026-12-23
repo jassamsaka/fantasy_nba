@@ -1,4 +1,4 @@
-"""Two rosters side by side: tap a player, or drag him, to put him in the trade."""
+"""Two rosters side by side: tap a player, or drag him, to put him in the trade or take him out."""
 import streamlit as st
 
 CSS = """
@@ -10,10 +10,10 @@ CSS = """
 .zone h4{flex-basis:100%;margin:0;font-size:.875rem;font-weight:700}
 .zone p{margin:0;font-size:.8125rem;opacity:.8}
 .mine{--side:#2f6bff}.theirs{--side:#f2691d}
-.chip{display:flex;align-items:center;gap:.375rem;border:0;border-radius:2rem;padding:.1875rem .625rem .1875rem .1875rem;cursor:pointer;
+.chip{display:flex;align-items:center;gap:.375rem;border:0;border-radius:2rem;padding:.1875rem .625rem .1875rem .1875rem;
   background:var(--c);color:#fff;font:700 .8125rem var(--st-font);max-width:100%}
 .ghost{position:fixed;z-index:9999;pointer-events:none;box-shadow:0 .25rem .75rem rgb(0 0 0/.5)}
-.row{user-select:none}
+.row,.chip{user-select:none}.chip{cursor:grab}.chip.leaving{opacity:.35}
 .chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .list{margin-top:.5rem;max-height:25rem;overflow-y:auto;scrollbar-width:thin}
 .row{display:grid;grid-template-columns:2.25rem minmax(0,1fr) auto;align-items:center;gap:.5rem;width:100%;padding:.25rem .375rem;border:0;
@@ -48,7 +48,7 @@ export default function ({ data, parentElement, setStateValue }) {
   }
   // Mouse drag with pointer events: buttons don't take part in native drag and drop everywhere. On touch, tap.
   let dragged = false
-  const drag = (down, side, p, row, zone) => {
+  const drag = (down, side, p, zone, chip) => { // chip: already in the trade, so dropping it outside takes him out
     dragged = false
     if (down.pointerType === 'touch' || down.button !== 0) return
     let ghost = null
@@ -61,12 +61,12 @@ export default function ({ data, parentElement, setStateValue }) {
         ghost = el('span', 'chip ghost'); ghost.style.setProperty('--c', p.color); ghost.append(face(p), el('span', '', p.name)); root.append(ghost)
       }
       ghost.style.left = e.clientX + 8 + 'px'; ghost.style.top = e.clientY - 16 + 'px'
-      zone.classList.toggle('over', inside(e))
+      zone.classList.toggle('over', inside(e)); chip?.classList.toggle('leaving', !inside(e))
     }
     const end = e => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end)
-      ghost?.remove(); zone.classList.remove('over')
-      if (ghost && e.type === 'pointerup' && inside(e)) put(side, p.id, true)
+      ghost?.remove(); zone.classList.remove('over'); chip?.classList.remove('leaving')
+      if (ghost && e.type === 'pointerup' && inside(e) === !chip) put(side, p.id, !chip)
       setTimeout(() => { dragged = false })
     }
     addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end)
@@ -81,7 +81,8 @@ export default function ({ data, parentElement, setStateValue }) {
       for (const p of chosen) {
         const c = el('button', 'chip'); c.type = 'button'; c.style.setProperty('--c', p.color)
         c.append(face(p), el('span', '', p.name)); c.title = c.ariaLabel = `Take ${p.name} out of the trade`
-        c.onclick = () => put(side, p.id, false); zone.append(c)
+        c.onclick = () => { if (!dragged) put(side, p.id, false) }
+        c.onpointerdown = e => drag(e, side, p, zone, c); zone.append(c)
       }
       for (const p of data[side]) {
         const r = el('button', 'row'); r.type = 'button'; r.ariaPressed = String(offer[side].includes(p.id))
@@ -90,7 +91,7 @@ export default function ({ data, parentElement, setStateValue }) {
         const g = el('span', 'n'); g.append(el('b', '', p.games), el('small', '', 'games'))
         r.append(face(p), t, g)
         r.onclick = () => { if (!dragged) put(side, p.id, !offer[side].includes(p.id)) }
-        r.onpointerdown = e => drag(e, side, p, r, zone)
+        r.onpointerdown = e => drag(e, side, p, zone)
         list.append(r)
       }
       col.append(zone, list); return col
