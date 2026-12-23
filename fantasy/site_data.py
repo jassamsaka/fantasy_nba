@@ -64,6 +64,7 @@ class Site:
             listed = injuries.fetch()
         except (requests.RequestException, ValueError, KeyError):  # ESPN is down or changed its format
             listed = None
+        self.has_list = listed is not None
         x = injuries.add_health(self.info.reset_index(), listed).set_index("player_id")
         self.health = x[["health", "injury", "news"]]
 
@@ -257,6 +258,8 @@ class Site:
                 "Day to day": "DAY_TO_DAY", "Probable": "ACTIVE"}
         listed = self.health["health"].map(code).dropna()
         listed = listed[listed.index.isin(now.index)]
+        if self.has_list:  # no longer on the list: cleared to play since the snapshot
+            now.loc[(now["injury_status"] == "DAY_TO_DAY") & ~now.index.isin(listed.index), "injury_status"] = "ACTIVE"
         now.loc[listed.index, "injury_status"] = listed
         return {**self.status, day: now}
 
