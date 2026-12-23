@@ -75,3 +75,5 @@ footer{max-width:76rem;margin:0 auto;padding:1rem;color:var(--soft);font-size:.8
 .sheet .top{position:sticky;top:0;z-index:5;background:var(--card);display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem;padding:.75rem 0}.sheet .top .ctl{margin:0}
 .sheet .prof{grid-template-columns:1fr}.sheet .prof>img{height:10rem;width:100%}.sheet .prof .in{background:rgb(0 0 0/.25)}
 .sheet .nine b{font-size:1.625rem}
+.hurt{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.625rem;padding:.375rem 0;border-bottom:1px solid var(--line)}
+.hurt strong,.hurt small{display:block}.hurt small{font-size:.75rem;opacity:.8}.hurt>:last-child{text-align:right}

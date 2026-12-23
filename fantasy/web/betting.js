@@ -1,4 +1,4 @@
-import { $, core, main, load, page, player, logo, court, health, esc, select, pills, onPills, table, PLAIN, pct } from './site.js'
+import { $, core, main, load, page, player, logo, face, court, health, esc, select, pills, onPills, table, PLAIN, pct } from './site.js'
 
 const CATS = ['PTS', 'REB', 'AST', 'STL', 'BLK', '3PM', 'FG%', 'FT%', 'TO'], keep = { lines: {}, box: {} }
 const B = await load('betting').catch(() => null)
@@ -37,24 +37,39 @@ function all() {
   onPills($('#days'), v => { day = v === 'all' ? v : +v; all() })
 }
 
+/** Who is hurt on both sides, the players with the most minutes first. */
+function hurt(g, d, averages) {
+  if (!d.injured) return ''
+  const [, , p, a, h] = g, of = id => averages.find(r => r[0] === id)
+  const side = t => {
+    const all = d.injured.filter(r => r[1] === t).sort((x, y) => (of(y[0])?.[3] ?? 0) - (of(x[0])?.[3] ?? 0))
+    return `<section><h3>${core.nba[t][0]}</h3>${all.map(([id, , status, what, chance]) => { const s = of(id)
+      return `<div class="hurt">${face(id, t)}<div><strong>${esc(player(id).name)}</strong><small>${s ? `${s[4].toFixed(1)} PTS, ${s[5].toFixed(1)} REB, ${s[6].toFixed(1)} AST` : 'No games this season'}</small></div><div>${health(status)}<small>${[what, chance ? `${chance}% to play` : ''].filter(Boolean).map(esc).join(', ')}</small></div></div>` }).join('') || '<p class="note">Nobody listed.</p>'}</section>`
+  }
+  const note = d.real ? 'Listed out that day and did not play.' : p === B.today ? 'Players who are out get no minutes in this forecast. Their minutes go to their teammates.'
+    : 'Status today. By this game some of them may be back, and the forecast counts that chance.'
+  return `<h2>Injuries</h2><p>${note} The numbers are their season averages.</p><div class="wide even">${side(a)}${side(h)}</div>`
+}
+
 async function one(g) {
-  const [id, w, , a, h, , , win] = g, d = (await load(`betting/${w}`))[id]
+  const [id, w, , a, h, , , win] = g, d = (await load(`betting/${w}`))[id], averages = (await load('players')).game
   week = w
   main.innerHTML = `<div class="ctl"><a class="btn" href="betting.html" style="text-decoration:none">← All games</a></div>${d.board}<p style="margin-top:1rem">${d.text}</p>
     <div class="facts"><div>${a} odds<b>${odds(1 - win)}</b></div><div>${h} odds<b>${odds(win)}</b></div><div>Total points<b>${d.total[0]}</b>usually ${d.total[1]} to ${d.total[2]}</div><div>Margin<b>${d.margin}</b>usually within 18 points of that</div></div>
     <div class="wide even"><section><h2>Nine categories</h2><p>${d.lead}</p>${d.cats}</section><section class="say"><h2>Why</h2><ul>${d.why.map(x => `<li>${x}</li>`).join('')}</ul></section></div>
+    ${hurt(g, d, averages)}
     <h2>Players</h2><p>What each player should do if they play. A tired, returning or doubtful player is already marked down.</p>
     <div class="ctl">${pills([[a, core.nba[a][0]], [h, core.nba[h][0]]], a, 'side', 'Team')}${d.real ? pills([['players', 'Forecast'], ['real', 'Final']], 'players', 'mode', 'Numbers') : ''}</div><div id="box"></div>
     <h2>Player odds</h2><div class="ctl">${pills(Object.keys(B.spread).map(s => [s, s]), stat, 'stat', 'Category')}</div><div id="lines"></div>${NOTE}`
   let side = a, mode = 'players'
   const box = () => table($('#box'), { keep: keep.box, menu: false, label: 'Players in this game', cols: [['MIN', 'MIN'], ...(mode === 'players' ? [['plays', 'Plays']] : []), ...CATS.map(c => [c, c])],
-    rows: d[mode].filter(r => r[1] === side).map(([pid, nba, chance, min, ...v]) => { const p = player(pid); return { id: pid, nba, name: p.name, sub: nba, c: { MIN: [min, Math.round(min)], plays: [chance, chance + '%'],
+    rows: d[mode].filter(r => r[1] === side).map(([pid, nba, chance, min, ...v]) => { const p = player(pid); return { id: pid, nba, name: p.name, sub: (d.real ? '' : health(p.health)) + nba, c: { MIN: [min, Math.round(min)], plays: [chance, chance + '%'],
       ...Object.fromEntries(CATS.map((c, i) => [c, [v[i], v[i] == null ? '–' : c.endsWith('%') ? v[i].toFixed(1) + '%' : mode === 'real' ? v[i] : v[i].toFixed(1)]])) } } }) })
   const lines = () => {
     const i = 4 + CATS.indexOf(stat)
     table($('#lines'), { keep: keep.lines, menu: false, label: `Chance to go over a ${PLAIN[stat]} line`, cols: [['mean', 'Forecast'], ['usual', 'Usually'], ['line', 'Line'], ['over', 'Over'], ['oo', 'Over odds'], ['uo', 'Under odds'], ...(d.real ? [['final', 'Final']] : [])],
       rows: d.players.filter(r => r[2] >= 40 && r[3] >= 18).map(r => { const p = player(r[0]), m = r[i], line = Math.floor(m) + .5, o = over(stat, m, line), [lo, hi] = usual(stat, m), real = d.real?.find(x => x[0] === r[0])?.[i]
-        return { id: r[0], nba: r[1], name: p.name, sub: r[1], c: { mean: [m, m.toFixed(1)], usual: [m, `${lo} to ${hi}`], line: [line, line], over: [o, pct(o)], oo: [-o, odds(o)], uo: [o, odds(1 - o)], final: [real ?? null, real ?? 'Did not play', '', real == null ? '' : real > line ? 'hi' : 'lo'] } } }) })
+        return { id: r[0], nba: r[1], name: p.name, sub: (d.real ? '' : health(p.health)) + r[1], c: { mean: [m, m.toFixed(1)], usual: [m, `${lo} to ${hi}`], line: [line, line], over: [o, pct(o)], oo: [-o, odds(o)], uo: [o, odds(1 - o)], final: [real ?? null, real ?? 'Did not play', '', real == null ? '' : real > line ? 'hi' : 'lo'] } } }) })
   }
   onPills($('#side'), v => { side = v; box() })
   if (d.real) onPills($('#mode'), v => { mode = v; box() })

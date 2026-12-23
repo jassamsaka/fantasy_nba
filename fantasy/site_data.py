@@ -6,7 +6,6 @@ games, and so on. Text and markup come from the same functions as the Streamlit 
 import json
 import os
 from concurrent.futures import ProcessPoolExecutor
-from html import escape
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +17,7 @@ from .absence import Absences
 from .config import CATEGORIES, DEFAULT_CATEGORY_WEIGHTS, PRO_TEAMS, RAW_STATS, TEAM_NAMES
 from .fit import FitModel
 from .forecast import SPREAD, record, results, season_forecast
-from .home_view import advice, board_rows, headline, join, needed, plain, situation
+from .home_view import advice, board_rows, headline, needed, plain, situation
 from .live import STATUS_BINS, STATUS_LABELS, live_matchup
 from .nba_players import stats_table, team_stars, week_players
 from .outlook import PLAYOFF_WEIGHT, SPREAD as WEEK_SPREAD, SeasonOutlook
@@ -217,7 +216,7 @@ class Site:
         snap = self.snap
         if not {"nba_games", "nba_game_logs", "nba_players"} <= set(snap):
             return
-        status = self.status
+        status = self.listed_today()
         games, players = season_forecast(snap, status)
         box = results(snap)
         games = games.merge(snap["nba_games"][["game_id", "start"]], on="game_id")
@@ -230,7 +229,6 @@ class Site:
         real_box = snap["nba_game_logs"]
         real_box = {g: d for g, d in real_box[real_box["season"] == self.meta["season"]].groupby("game_id")}
         by_game = dict(tuple(players.groupby("game_id")))
-        latest = status[max(status)]["injury_status"]
         for week, days in weeks.items():
             detail = {}
             for g in games[games["period"].isin(days)].sort_values(["start", "game_id"]).to_dict("records"):
@@ -240,13 +238,40 @@ class Site:
                     a, h = (a, h + 1) if g["home_win"] >= 0.5 else (a + 1, h)
                 cards.append([gid, week, int(g["period"]), PRO_TEAMS[g["away"]], PRO_TEAMS[g["home"]], a, h, num(g["home_win"], 4),
                               int(g["away_real"]) if played else None, int(g["home_real"]) if played else None])
-                detail[gid] = self.game(g, by_game[g["game_id"]], real_box.get(g["game_id"]) if played else None, box, latest, (a, h))
+                detail[gid] = self.game(g, by_game[g["game_id"]], real_box.get(g["game_id"]) if played else None, box, status, (a, h))
             self.write(f"betting/{week}", detail)
         dates = games.groupby("period")["start"].min()
         self.write("betting", {
             "games": cards, "today": today, "weeks": list(weeks), "record": [int(done["right"].sum()), len(done)],
             "days": {int(p): [f"{d:%A, %B} {d.day}", f"{d:%a} {d.day}"] for p, d in dates.items()}, "spread": SPREAD,
             "colors": {f"{a}-{b}": ui.two_colors(a, b) for a, b in {(c[3], c[4]) for c in cards}}})
+
+    def listed_today(self) -> dict:
+        """The injury history, with today's statuses taken from the newer public list that the pages show."""
+        if not self.status:
+            return self.status
+        day = max(self.status)
+        now = self.status[day].copy()
+        code = {"Out": "OUT", "Out for season": "OUT", "Suspended": "OUT", "Doubtful": "OUT", "Questionable": "DAY_TO_DAY",
+                "Day to day": "DAY_TO_DAY", "Probable": "ACTIVE"}
+        listed = self.health["health"].map(code).dropna()
+        listed = listed[listed.index.isin(now.index)]
+        now.loc[listed.index, "injury_status"] = listed
+        return {**self.status, day: now}
+
+    def injured(self, g, players, real, status) -> list[list] | None:
+        """[player_id, NBA team, status, injury, chance to play in %] for both teams; who missed it, for a finished game."""
+        sides = [int(g["away"]), int(g["home"])]
+        if real is not None:
+            then = status.get(int(g["period"]))
+            if then is None:  # no list was saved that day
+                return None
+            then = then[then["team"].isin(sides) & (then["injury_status"] == "OUT") & ~then.index.isin(real["player_id"])]
+            return [[int(p), PRO_TEAMS[int(t)], "Out", "", 0] for p, t in then["team"].items() if p in self.info.index]
+        chance = players.set_index("player_id")["chance"]
+        x = self.health[self.health["health"] != "Healthy"].join(self.info["pro_team"])
+        x = x[x["pro_team"].isin([PRO_TEAMS[t] for t in sides])]
+        return [[int(p), r["pro_team"], r["health"], r["injury"], round(100 * chance.get(p, 0))] for p, r in x.iterrows()]
 
     def game(self, g, players, real, box, status, score) -> dict:
         home, away = int(g["home"]), int(g["away"])
@@ -293,18 +318,10 @@ class Site:
             rest, recent = int(g[f"{x}_rest"]), int(g[f"{x}_recent"])
             why.append(f"{TEAM_NAMES[t]}: " + ("played yesterday" if rest == 0 else f"{rest} day{'s' * (rest != 1)} of rest")
                        + f", {recent} game{'s' * (recent != 1)} in the last six days")
-        if real is None:
-            pool = self.snap["players"].set_index("player_id")
-            for t in (away, home):
-                regular = pool.index[(pool["pro_team_id"] == t) & (pool["proj_MIN"].fillna(0) >= 20)]
-                for code, word in (("OUT", "listed out"), ("DAY_TO_DAY", "uncertain")):
-                    who = regular[status.reindex(regular) == code]
-                    if len(who):
-                        why.append(f"{TEAM_NAMES[t]} {word}: {escape(join([self.info.at[i, 'name'] for i in who[:6]]))}")
         lines = players[players["MIN"] * players["chance"] >= 3].sort_values("MIN", ascending=False)
         out = {"board": ui.scoreboard_html(side(away), side(home), f"{score[0]} – {score[1]}", "forecast score", 1 - g["home_win"], colors),
                "text": text, "lead": f"The {TEAM_NAMES[lead]} should be better in {wins[lead]} of 9.", "cats": ui.versus_html(rows, colors),
-               "why": why, "total": [sum(score), round(g["total"] - 24), round(g["total"] + 24)],
+               "why": why, "injured": self.injured(g, players, real, status), "total": [sum(score), round(g["total"] - 24), round(g["total"] + 24)],
                "margin": f"{PRO_TEAMS[fav]} by {max(gap, 1):.0f}",
                "players": [[int(r["player_id"]), PRO_TEAMS[int(r["team"])], round(100 * r["chance"]), num(r["MIN"], 1),
                             *[self.category(r, c, 2) for c in DISPLAY_ORDER]] for r in lines.to_dict("records")]}
