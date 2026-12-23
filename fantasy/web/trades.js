@@ -1,0 +1,68 @@
+import { $, core, main, load, page, state, teams, teamName, teamOptions, player, photo, color, face, health, esc, select, pct } from './site.js'
+import board from './trade_board.js'
+import { model } from './trade_model.js'
+
+const D = await load('trades'), M = D.weeks.length ? model(D) : null
+const f = { fair: 50, sort: 'me', size: { 1: true, 2: true }, both: true, hurt: false, from: '', partner: null, give: [], get: [] }
+const SORTS = { me: r => r[3], mutual: r => Math.min(r[3], r[4]), fair: r => r[5] }
+const points = v => { const n = Math.round(v * 100); return [n > 0 ? '+' + n : String(n), n > 0 ? 'up' : n < 0 ? 'down' : ''] }
+const cards = t => [...D.roster[t]].sort((a, b) => D.players[b].val - D.players[a].val).map(id => { const p = player(id), x = D.players[id]
+  return { id, name: p.name, color: color(p.nba), photo: photo(id), line: x.line, health: p.health === 'Healthy' ? '' : p.health, games: x.games } })
+
+function effect() {
+  const el = $('#effect'), { give, get, partner } = f
+  if (!give.length && !get.length) {
+    el.innerHTML = `<div class="fx"><div class="big">${pct(M.outlook(state.me).chance)}<span>win chance</span></div><p>Your average chance to win a week from here on. Put players in the trade to see it move.</p></div>`
+    return
+  }
+  const e = M.trade(state.me, partner, give, get), [a, b] = e.me, regular = a.weeks.filter(w => !w.playoff).length
+  const wins = o => o.weeks.reduce((s, w) => s + (w.playoff ? 0 : w.p), 0), [text, tone] = points(Math.round(100 * b.chance) / 100 - Math.round(100 * a.chance) / 100)
+  const bars = a.weeks.map((x, i) => { const y = b.weeks[i], who = x.opponent == null ? 'playoffs, average opponent' : teamName(x.opponent)
+    return `<div class="${x.playoff ? 'po' : ''}" title="${esc(`Week ${x.week}, ${who}: ${pct(x.p)} to ${pct(y.p)}`)}"><i style="height:${(70 * y.p).toFixed(0)}%"><u style="bottom:${(100 * x.p / Math.max(y.p, .01)).toFixed(0)}%"></u></i>${x.week}</div>` }).join('')
+  el.innerHTML = `<div class="fx"><div class="big ${tone}">${pct(a.chance)} → ${pct(b.chance)}<span>${text}% win chance</span></div>
+    <p>${regular ? `You’d win ${wins(b).toFixed(1)} of the ${regular} regular weeks left instead of ${wins(a).toFixed(1)}. ` : ''}Average chance to win a week.</p><div class="wks">${bars}</div>
+    <div class="nine">${D.show.map(c => { const [t, k] = points(b.cats[c] - a.cats[c]); return `<div>${c}<b class="${k}">${t}</b></div>` }).join('')}</div></div>
+    <p class="note" style="margin-top:.625rem">Bars: your chance in each week after the trade, orange for the playoffs. The line on a bar is your chance without it. Below: change in how often you win each category.</p>
+    <div class="sg">${e.moves.map(([t, what, id]) => `<div class="p">${face(id, player(id).nba)}<span>${esc(`${teamName(t)} ${what} ${player(id).name} to keep the roster size.`)}</span></div>`).join('')}</div>
+    ${give.length && get.length ? `<p><b>${esc(teamName(partner))}:</b> ${points(e.theirGain)[0]}% win chance. <b>Fairness:</b> ${e.fairness.toFixed(0)} of 100.</p>` : ''}<button type="button" class="btn" id="clear">Clear</button>`
+  $('#clear').onclick = () => { f.give = []; f.get = []; draw() }
+}
+
+function draw() {
+  $('#board').innerHTML = '<div class="wrap"></div>'
+  board({ data: { give: cards(state.me), get: cards(f.partner), offer: { give: f.give, get: f.get } }, parentElement: $('#board'), setStateValue: (_, o) => { f.give = o.give; f.get = o.get; effect() } })
+  effect()
+}
+
+async function ideas() {
+  const all = await load(`ideas/${state.me}`), people = ids => `<div>${ids.map(id => `<div class="p">${face(id, player(id).nba)}${esc(player(id).name)}</div>`).join('')}</div>`
+  const found = all[f.hurt ? 1 : 0].filter(r => f.size[r[1].length] && r[5] >= f.fair && (!f.both || r[4] > 0) && (!f.from || r[0] === +f.from)).sort((a, b) => SORTS[f.sort](b) - SORTS[f.sort](a)).slice(0, 6)
+  $('#ideas').innerHTML = found.length ? found.map((r, i) => { const [t, k] = points(r[3]); return `<div class="box"><div class="sg fx"><div class="swp">${people(r[1])}<b>⇄</b>${people(r[2])}</div><div class="foot"><b class="${k}">${t}% win chance</b><span>${esc(teamName(r[0]))}, fairness ${r[5].toFixed(0)}</span></div></div><button type="button" class="btn" data-i="${i}">Try it</button></div>` }).join('')
+    : '<p class="off" style="grid-column:1/-1">No trade fits these choices. Lower the minimum fairness or pick all teams.</p>'
+  $('#ideas').onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; [f.partner, f.give, f.get] = found[b.dataset.i]; $('#partner').value = f.partner; draw(); $('#build').scrollIntoView({ behavior: 'smooth' }) }
+}
+
+await page(async () => {
+  if (!M) { main.innerHTML = '<h1>Trades</h1><p>The last week of the season has started, so a trade can’t change anything anymore.</p>'; return }
+  if (f.partner === state.me || !f.partner) f.partner = [...teams.keys()].find(t => t !== state.me)
+  f.give = []; f.get = []; f.from = ''
+  const others = teamOptions().slice(1)
+  main.innerHTML = `<h1 id="build">Trades</h1><div class="ctl">${select('Trade with', others, f.partner, 'partner')}</div>
+    <div class="wide even"><div><div class="tb" id="board"></div><p class="note">Games: what each player has left from week ${D.weeks[0]} to the end of the playoffs (${D.end}).</p></div><section><h2 style="margin-top:0">What it does to your team</h2><div id="effect"></div></section></div>
+    <h2>Good for your team</h2><div class="ctl">${select('Sort by', [['me', 'Best for me'], ['mutual', 'Most mutual'], ['fair', 'Fairest']], f.sort, 'sort')}${select('Trade partner', [['', 'All teams'], ...others], '', 'from')}
+    <label class="f">Minimum fairness <span id="fv">${f.fair}</span><input type="range" id="fair" min="0" max="100" step="5" value="${f.fair}"></label>
+    ${[[1, '1-for-1'], [2, '2-for-2']].map(([n, l]) => `<label class="c"><input type="checkbox" data-n="${n}"${f.size[n] ? ' checked' : ''}>${l}</label>`).join('')}
+    <label class="c"><input type="checkbox" id="both"${f.both ? ' checked' : ''}>Only if it helps both teams</label><label class="c"><input type="checkbox" id="inj"${f.hurt ? ' checked' : ''}>Include injured players</label></div>
+    <div class="cards" id="ideas"></div>
+    <details><summary>How this is worked out</summary><ul><li>Every week from week ${D.weeks[0]} is played out against the real opponent: who plays on which day, who fits in the daily lineup, and who is injured. This week isn’t counted, because a trade takes a day or two to go through.</li>
+    <li>The forecast is pulled toward what each team really scored in the weeks already played.</li><li>Playoff opponents aren’t known yet, so those weeks use the average opponent. They count double.</li>
+    <li>If a side gets more players than it gives, it drops its least useful one. If it gets fewer, it picks up the best free player.</li><li>These are estimates, so don’t read much into a difference of a point or two.</li></ul></details>`
+  $('#partner').onchange = e => { f.partner = +e.target.value; f.give = []; f.get = []; draw() }
+  $('#sort').onchange = e => { f.sort = e.target.value; ideas() }
+  $('#from').onchange = e => { f.from = e.target.value; ideas() }
+  $('#fair').oninput = e => { f.fair = +e.target.value; $('#fv').textContent = f.fair; ideas() }
+  for (const b of main.querySelectorAll('[data-n]')) b.onchange = () => { f.size[b.dataset.n] = b.checked; ideas() }
+  $('#both').onchange = e => { f.both = e.target.checked; ideas() }
+  $('#inj').onchange = e => { f.hurt = e.target.checked; ideas() }
+  draw(); await ideas()
+})

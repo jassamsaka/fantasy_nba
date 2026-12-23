@@ -1,0 +1,76 @@
+import { $, core, main, load, page, player, logo, court, health, esc, select, pills, onPills, table, PLAIN, pct } from './site.js'
+
+const CATS = ['PTS', 'REB', 'AST', 'STL', 'BLK', '3PM', 'FG%', 'FT%', 'TO'], keep = { lines: {}, box: {} }
+const B = await load('betting').catch(() => null)
+const odds = p => (1 / Math.min(Math.max(p, .01), .99)).toFixed(2)
+const NOTE = '<p class="note">These are estimates, not advice. The odds are fair odds (1 divided by the chance), not a bookmaker’s: a bookmaker pays less and also knows late injury news. Games further ahead are less certain, because injuries will change.</p>'
+const weekOf = p => B.weeks.find(w => B.games.some(g => g[1] === w && g[2] === p))
+let week = B && weekOf(B.today), day = B?.today, stat = 'PTS'
+
+// chance to finish above a line: negative binomial, as in forecast.chance_over
+const lgamma = x => { let s = 1.000000000190015, y = x; const t = x + 5.5; for (const c of [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, .1208650973866179e-2, -.5395239384953e-5]) s += c / ++y; return (x + .5) * Math.log(t) - t + Math.log(2.5066282746310005 * s / x) }
+export function over(s, mean, line) {
+  if (mean <= 0) return 0
+  const [a, b] = B.spread[s], v = Math.max(a * mean + b * mean ** 2, mean * 1.02), n = mean ** 2 / (v - mean), q = mean / (mean + n)
+  let sum = 0
+  for (let k = 0; k <= Math.floor(line); k++) sum += Math.exp(lgamma(k + n) - lgamma(n) - lgamma(k + 1) + n * Math.log(1 - q) + k * Math.log(q))
+  return 1 - sum
+}
+export const usual = (s, m) => [.9, .1].map(p => { let k = 0; while (over(s, m, k) > p) k++; return k })
+
+function card([id, , , a, h, sa, sh, win, ra, rh]) {
+  const [ca, cb] = B.colors[`${a}-${h}`], done = ra != null
+  const foot = done ? [`Final: ${ra} – ${rh}`, (win >= .5) === (rh > ra) ? 'Forecast right' : 'Forecast wrong'] : [`Odds ${odds(1 - win)}`, `Odds ${odds(win)}`]
+  return `<a href="?game=${id}" aria-label="${core.nba[a][0]} at ${core.nba[h][0]}"><div class="gc" style="--a:${ca};--b:${cb}"><div class="top"><img class="logo" src="${logo(a)}" alt=""><div class="${win >= .5 ? 'less' : ''}"><b>${sa}</b><span>${a} ${pct(1 - win)}</span></div>
+    <div class="r ${win >= .5 ? '' : 'less'}"><b>${sh}</b><span>${h} ${pct(win)}</span></div><img class="logo" src="${logo(h)}" alt=""></div>${court(1 - win)}<div class="foot"><span>${foot[0]}</span><span>${foot[1]}</span></div></div></a>`
+}
+
+function all() {
+  const inWeek = B.games.filter(g => g[1] === week), days = [...new Set(inWeek.map(g => g[2]))]
+  if (day !== 'all' && !days.includes(day)) day = 'all'
+  main.innerHTML = `<h1>Betting</h1><p>Who should win each NBA game, by how much, and what every player should do in it. The forecast looks at form, injuries, rest, back-to-backs, minutes and the opponent.</p>
+    <p><b>Track record this season:</b> the right winner in ${B.record[0]} of ${B.record[1]} games (${pct(B.record[0] / B.record[1])}). Each forecast uses only what was known before that game.</p>
+    <div class="ctl">${select('Week', B.weeks.map(w => [w, `Week ${w} (${core.weeks[w].join(' to ')})${w === weekOf(B.today) ? ', this week' : ''}`]), week, 'week')}${pills([['all', 'Whole week'], ...days.map(d => [d, B.days[d][1]])], day, 'days', 'Day')}</div>
+    <p class="note">Tap a game to open it. The big numbers are the forecast score, and the ball moves toward the basket of the team that is more likely to lose.</p>
+    ${days.filter(d => day === 'all' || d === day).map(d => `<h3>${B.days[d][0]}</h3><div class="cards">${inWeek.filter(g => g[2] === d).map(card).join('')}</div>`).join('')}${NOTE}`
+  $('#week').onchange = e => { week = +e.target.value; day = week === weekOf(B.today) ? B.today : 'all'; all() }
+  onPills($('#days'), v => { day = v === 'all' ? v : +v; all() })
+}
+
+async function one(g) {
+  const [id, w, , a, h, , , win] = g, d = (await load(`betting/${w}`))[id]
+  week = w
+  main.innerHTML = `<div class="ctl"><a class="btn" href="betting.html" style="text-decoration:none">← All games</a></div>${d.board}<p style="margin-top:1rem">${d.text}</p>
+    <div class="facts"><div>${a} odds<b>${odds(1 - win)}</b></div><div>${h} odds<b>${odds(win)}</b></div><div>Total points<b>${d.total[0]}</b>usually ${d.total[1]} to ${d.total[2]}</div><div>Margin<b>${d.margin}</b>usually within 18 points of that</div></div>
+    <div class="wide even"><section><h2>Nine categories</h2><p>${d.lead}</p>${d.cats}</section><section class="say"><h2>Why</h2><ul>${d.why.map(x => `<li>${x}</li>`).join('')}</ul></section></div>
+    <h2>Players</h2><p>What each player should do if they play. A tired, returning or doubtful player is already marked down.</p>
+    <div class="ctl">${pills([[a, core.nba[a][0]], [h, core.nba[h][0]]], a, 'side', 'Team')}${d.real ? pills([['players', 'Forecast'], ['real', 'Final']], 'players', 'mode', 'Numbers') : ''}</div><div id="box"></div>
+    <h2>Player odds</h2><div class="ctl">${pills(Object.keys(B.spread).map(s => [s, s]), stat, 'stat', 'Category')}</div><div id="lines"></div>${NOTE}`
+  let side = a, mode = 'players'
+  const box = () => table($('#box'), { keep: keep.box, menu: false, label: 'Players in this game', cols: [['MIN', 'MIN'], ...(mode === 'players' ? [['plays', 'Plays']] : []), ...CATS.map(c => [c, c])],
+    rows: d[mode].filter(r => r[1] === side).map(([pid, nba, chance, min, ...v]) => { const p = player(pid); return { id: pid, nba, name: p.name, sub: nba, c: { MIN: [min, Math.round(min)], plays: [chance, chance + '%'],
+      ...Object.fromEntries(CATS.map((c, i) => [c, [v[i], v[i] == null ? '–' : c.endsWith('%') ? v[i].toFixed(1) + '%' : mode === 'real' ? v[i] : v[i].toFixed(1)]])) } } }) })
+  const lines = () => {
+    const i = 4 + CATS.indexOf(stat)
+    table($('#lines'), { keep: keep.lines, menu: false, label: `Chance to go over a ${PLAIN[stat]} line`, cols: [['mean', 'Forecast'], ['usual', 'Usually'], ['line', 'Line'], ['over', 'Over'], ['oo', 'Over odds'], ['uo', 'Under odds'], ...(d.real ? [['final', 'Final']] : [])],
+      rows: d.players.filter(r => r[2] >= 40 && r[3] >= 18).map(r => { const p = player(r[0]), m = r[i], line = Math.floor(m) + .5, o = over(stat, m, line), [lo, hi] = usual(stat, m), real = d.real?.find(x => x[0] === r[0])?.[i]
+        return { id: r[0], nba: r[1], name: p.name, sub: r[1], c: { mean: [m, m.toFixed(1)], usual: [m, `${lo} to ${hi}`], line: [line, line], over: [o, pct(o)], oo: [-o, odds(o)], uo: [o, odds(1 - o)], final: [real ?? null, real ?? 'Did not play', '', real == null ? '' : real > line ? 'hi' : 'lo'] } } }) })
+  }
+  onPills($('#side'), v => { side = v; box() })
+  if (d.real) onPills($('#mode'), v => { mode = v; box() })
+  onPills($('#stat'), v => { stat = v; lines() })
+  box(); lines(); scrollTo(0, 0)
+}
+
+const route = async () => {
+  if (!B) { main.innerHTML = '<h1>Betting</h1><p>Forecasts appear after the next daily update.</p>'; return }
+  const id = +new URLSearchParams(location.search).get('game'), g = B.games.find(x => x[0] === id)
+  await (g ? one(g) : all())
+}
+main.addEventListener('click', e => { // open games without loading the page again
+  const a = e.target.closest('a[href^="?game="],a[href="betting.html"]')
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return
+  e.preventDefault(); history.pushState(null, '', a.getAttribute('href')); page(route)
+})
+addEventListener('popstate', () => page(route))
+await page(route)
