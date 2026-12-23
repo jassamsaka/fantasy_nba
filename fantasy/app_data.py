@@ -2,9 +2,10 @@
 import os
 from pathlib import Path
 
+import requests
 import streamlit as st
 
-from . import store
+from . import injuries, store
 from .demo import demo_league
 from .nba_players import team_stars
 from .outlook import SeasonOutlook
@@ -42,3 +43,16 @@ def team_faces(day, version) -> dict[int, tuple[int, str]]:
     stars = team_stars(snap["players"], snap["rosters"], ordered_categories(snap["meta"]["category_ids"]))
     nba = snap["players"].set_index("player_id")["pro_team"]
     return {t: (p, nba[p]) for t, p in stars.items()}
+
+
+@st.cache_data(ttl="15m", show_spinner=False)
+def _injury_list():
+    return injuries.fetch()
+
+
+def injury_list():
+    """ESPN's live injury list, or None when it can't be read (failures aren't cached)."""
+    try:
+        return _injury_list()
+    except (requests.RequestException, ValueError, KeyError):  # ESPN is down or changed its format
+        return None
