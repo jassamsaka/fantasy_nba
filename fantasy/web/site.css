@@ -20,6 +20,8 @@ nav svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:
 select,input[type=search]{font:600 .9375rem var(--st-font);color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:.625rem;padding:.4375rem .625rem;min-height:2.375rem;max-width:100%}
 label.f{display:grid;gap:.1875rem;font-size:.8125rem;font-weight:600;color:var(--soft);min-width:0}
 label.f select{width:12.5rem;text-overflow:ellipsis}
+/* a row of small menus, only as wide as a name */
+.ctl.small{gap:.5rem}.small span{display:contents}.small label.f{font-size:.75rem}.small label.f select{width:9.5rem;font-size:.8125rem;padding:.25rem .375rem;min-height:2rem}
 label.c{display:inline-flex;gap:.4375rem;align-items:center;font-size:.9375rem;min-height:2.375rem}
 input[type=checkbox]{width:1.125rem;height:1.125rem;accent-color:#ff8a3d}input[type=range]{accent-color:#ff8a3d;width:11rem;min-height:2.375rem}
 .ctl{display:flex;flex-wrap:wrap;gap:.625rem .875rem;align-items:end;margin:.625rem 0}
@@ -57,7 +59,7 @@ footer{max-width:76rem;margin:0 auto;padding:1rem;color:var(--soft);font-size:.8
   header{justify-content:space-between}header label.f select{width:11rem}
   main{padding:.5rem .875rem 1.5rem}footer{padding-bottom:5.5rem}h1{font-size:2.25rem}
   .two,.wide{grid-template-columns:minmax(0,1fr)}.cards{grid-template-columns:minmax(0,1fr)}.facts{grid-template-columns:1fr 1fr}
-  .ctl label.f{flex:1 1 8.5rem}.ctl label.f select{width:100%}
+  .ctl label.f{flex:1 1 8.5rem}.small label.f{flex:0 1 calc(50% - .25rem)}.ctl label.f select{width:100%}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .prof .nine:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,auto);justify-content:start;gap:.5rem 2rem}

@@ -1,5 +1,5 @@
 // What a trade does to the rest of the season. The same calculation as SeasonOutlook in fantasy/outlook.py.
-const phi = x => { const z = Math.abs(x) / Math.SQRT2, t = 1 / (1 + .3275911 * z), e = 1 - t * (.254829592 + t * (-.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-z * z); return .5 * (1 + Math.sign(x) * e) }
+export const phi = x => { const z = Math.abs(x) / Math.SQRT2, t = 1 / (1 + .3275911 * z), e = 1 - t * (.254829592 + t * (-.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-z * z); return .5 * (1 + Math.sign(x) * e) }
 
 export function model(D) {
   const P = D.players, W = D.weeks, ids = Object.keys(D.roster).map(Number), cats = D.cats.map(c => c[0])

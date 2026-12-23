@@ -75,7 +75,8 @@ z-scores per category.
 - **If they played for another team** (`fantasy/fit.py`): each player of any team or the free-agent list swapped in
   for one player of any team; cells are the change in that team's weekly win rate per category vs the
   rest of the league (rest of season, this season's stats), and the weighted sum is extra categories
-  won per week. Gains shrink in categories the team already wins.
+  won per week. Gains shrink in categories the team already wins. On the site one player can come in for up to three, and the
+  open places go to the best free players (`web/fit_model.js`).
 
 ## Players (`pages/4_Players.py`, `fantasy/nba_players.py`)
 Every NBA player who has played this season (about 500) in the nine categories: per game, one fantasy week's

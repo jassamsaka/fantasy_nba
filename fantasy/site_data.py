@@ -390,11 +390,17 @@ class Site:
                               "players": {t: rows(d) for t, d in contrib.items()}})
         model = FitModel(self.quick)
         ids = list(dict.fromkeys(int(p) for d in contrib.values() for p in d["player_id"] if int(p) in model.mean))
-        for t in self.teams:
-            drops = [int(p) for p in model.roster[t] if p in model.mean]
-            change = all_fits(model, t, ids, drops)
-            self.write(f"fit/{t}", {"in": ids, "out": drops, "base": [num(model.baseline(t)[c], 3) for c in self.cats],
-                                    "change": np.round(change[..., self.shuffle] * 1000).astype(int).reshape(len(drops), -1).tolist()})
+        ids = list(dict.fromkeys([*ids, *(p for t in self.teams for p in model.roster[t] if p in model.mean)]))
+        base, order = model._base(), self.shuffle
+        cats = [model.cats[i] for i in order]
+        self.write("fit", {
+            "cats": [[[STATS.index(x) for x in c["ratio"]] + [int(c["ratio"][0] != "FGM")] if "ratio" in c else STATS.index(c["name"]),
+                      bool(c.get("lower_is_better"))] for c in cats],
+            # what a player adds in an average week if he starts every game: 11 means, 11 variances, 2 covariances
+            "players": {p: np.round(np.concatenate(model.contrib(p, 1.0)), 4).tolist() for p in ids},
+            "factor": {t: round(float(model.start_factor[t]), 5) for t in self.teams},
+            "roster": {t: [p for p in model.roster[t] if p in model.mean] for t in self.teams},
+            "base": {t: [np.round(x[order], 6).tolist() for x in base[t]] for t in self.teams}})
 
     @property
     def shuffle(self) -> list[int]:
@@ -470,18 +476,6 @@ class Site:
             for step in (self.core, self.matchups, self.players, self.betting, self.season, self.impact, self.playoffs):
                 step()
             self.trades({t: [f.result() for f in both] for t, both in ideas.items()})
-
-
-def all_fits(model: FitModel, team: int, ids: list[int], drops: list[int]) -> np.ndarray:
-    """`FitModel.fit` for every player and every drop at once: (drops, players, categories in the model's order)."""
-    others = [t for t in model.teams if t != team]
-    base = model._base()
-    mu, sd = (np.stack([base[o][i] for o in others]) for i in (0, 1))
-    f = model.start_factor[team]
-    now = model.team_moments(model.roster[team], f)
-    into, out = ([model.contrib(p, f) for p in group] for group in (ids, drops))
-    after = [now[i] - np.stack([c[i] for c in out])[:, None] + np.stack([c[i] for c in into])[None] for i in range(3)]
-    return model.win_probs(*model.cat_dists(*after), mu, sd).mean(-2) - model.win_probs(*model.cat_dists(*now), mu, sd).mean(0)
 
 
 # ---------------------------------------------------------------- work done in other processes
