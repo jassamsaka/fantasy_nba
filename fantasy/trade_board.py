@@ -18,6 +18,11 @@ CSS = """
 .list{margin-top:.5rem;max-height:25rem;overflow-y:auto;scrollbar-width:thin}
 .row{display:grid;grid-template-columns:2.25rem minmax(0,1fr) auto;align-items:center;gap:.5rem;width:100%;padding:.25rem .375rem;border:0;
   border-bottom:1px solid var(--st-border-color);background:none;color:inherit;text-align:left;cursor:grab;font:400 .75rem var(--st-font)}
+.item{position:relative}
+.info{position:absolute;left:.375rem;top:50%;translate:0 -50%;width:2.25rem;height:2.25rem;border:0;border-radius:50%;background:none;padding:0;cursor:pointer;
+  display:flex;align-items:flex-end;justify-content:flex-end;font:800 0/1 var(--st-font);user-select:none}
+.info::after{content:'i';font-size:.6875rem;width:.9375rem;height:.9375rem;line-height:.9375rem;text-align:center;border-radius:50%;background:#ff8a3d;color:#1a0d03}
+.info:hover{box-shadow:0 0 0 2px #ff8a3d}
 .row:hover{background:color-mix(in srgb,var(--side) 14%,transparent)}
 .row[aria-pressed=true]{opacity:.38}
 button:focus-visible{outline:2px solid #ff8a3d;outline-offset:-2px}
@@ -29,11 +34,11 @@ button:focus-visible{outline:2px solid #ff8a3d;outline-offset:-2px}
 .row .out{color:light-dark(#b42318,#ff9b8f);opacity:1;font-weight:700}
 .row .n{text-align:right}.row .n b{font-size:1rem}
 @media (max-width:640px){.wrap{gap:.5rem}.row{grid-template-columns:2rem minmax(0,1fr) auto;gap:.375rem;padding:.25rem 0}.row .n small{display:none}
-  .pic{width:2rem;height:2rem}}
+  .pic,.info{width:2rem;height:2rem}.info{left:0}}
 """
 
 JS = """
-export default function ({ data, parentElement, setStateValue }) {
+export default function ({ data, parentElement, setStateValue, onInfo }) {
   const root = parentElement.querySelector('.wrap')
   let offer = { give: [...data.offer.give], get: [...data.offer.get] }
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }
@@ -92,7 +97,12 @@ export default function ({ data, parentElement, setStateValue }) {
         r.append(face(p), t, g)
         r.onclick = () => { if (!dragged) put(side, p.id, !offer[side].includes(p.id)) }
         r.onpointerdown = e => drag(e, side, p, zone)
-        list.append(r)
+        if (!onInfo) { list.append(r); continue }
+        // the photo opens the player's numbers; it can still be dragged with the rest of the row
+        const box = el('div', 'item'), i = el('button', 'info', 'i'); i.type = 'button'; i.title = i.ariaLabel = `See ${p.name}’s numbers`
+        i.onclick = () => { if (!dragged) onInfo(p.id) }
+        i.onpointerdown = r.onpointerdown
+        box.append(r, i); list.append(box)
       }
       col.append(zone, list); return col
     }))

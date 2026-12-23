@@ -1,6 +1,7 @@
 import { $, core, main, load, page, state, teams, teamName, teamOptions, player, photo, color, face, health, esc, select, list, pct } from './site.js'
 import board from './trade_board.js'
 import { model } from './trade_model.js'
+import { openPlayer } from './player_card.js'
 
 const D = await load('trades'), M = D.weeks.length ? model(D) : null
 const f = { fair: 50, sort: 'me', size: { 1: true, 2: true }, both: true, hurt: false, from: '', partner: null, give: [], get: [] }
@@ -23,14 +24,14 @@ function effect() {
     <p>${regular ? `You’d win ${wins(b).toFixed(1)} of the ${regular} regular weeks left instead of ${wins(a).toFixed(1)}. ` : ''}Average chance to win a week.</p><div class="wks">${bars}</div>
     <div class="nine">${D.show.map(c => { const [t, k] = points(b.cats[c] - a.cats[c]); return `<div>${c}<b class="${k}">${t}</b></div>` }).join('')}</div></div>
     <p class="note" style="margin-top:.625rem">Bars: your chance in each week after the trade, orange for the playoffs. The line on a bar is your chance without it. Below: change in how often you win each category.</p>
-    <div class="sg">${e.moves.map(([t, what, id]) => `<div class="p">${face(id, player(id).nba)}<span>${esc(`${teamName(t)} ${what} ${player(id).name} to keep the roster size.`)}</span></div>`).join('')}</div>
+    <div class="sg">${e.moves.map(([t, what, id]) => `<button type="button" class="p" data-player="${id}">${face(id, player(id).nba)}<span>${esc(`${teamName(t)} ${what} ${player(id).name} to keep the roster size.`)}</span></button>`).join('')}</div>
     ${give.length && get.length ? `<p><b>${esc(teamName(partner))}:</b> ${points(e.theirGain)[0]}% win chance. <b>Fairness:</b> ${e.fairness.toFixed(0)} of 100.</p>` : ''}<button type="button" class="btn" id="clear">Clear</button>`
   $('#clear').onclick = () => { f.give = []; f.get = []; draw() }
 }
 
 function draw() {
   $('#board').innerHTML = '<div class="wrap"></div>'
-  board({ data: { give: cards(state.me), get: cards(f.partner), offer: { give: f.give, get: f.get } }, parentElement: $('#board'), setStateValue: (_, o) => { f.give = o.give; f.get = o.get; effect() } })
+  board({ data: { give: cards(state.me), get: cards(f.partner), offer: { give: f.give, get: f.get } }, parentElement: $('#board'), onInfo: openPlayer, setStateValue: (_, o) => { f.give = o.give; f.get = o.get; effect() } })
   effect()
 }
 
@@ -45,7 +46,7 @@ function summary(partner, give, get, team = state.me) {
     e.moves.filter(m => m[0] === team).map(([, what, id]) => `<p><span>${what === 'drops' ? 'Drops' : 'Picks up'} ${esc(player(id).name)} to keep the roster size.</span></p>`).join('')}</div>`
 }
 
-const people = (ids, owner) => `<div>${ids.map(id => `<div class="p">${face(id, player(id).nba)}<span>${esc(player(id).name)}<small>${player(id).nba}${owner ? ', ' + esc(teamName(owner)) : ''}</small></span></div>`).join('')}</div>`
+const people = (ids, owner) => `<div>${ids.map(id => `<button type="button" class="p" data-player="${id}" title="See ${esc(player(id).name)}’s numbers">${face(id, player(id).nba)}<span>${esc(player(id).name)}<small>${player(id).nba}${owner ? ', ' + esc(teamName(owner)) : ''}</small></span></button>`).join('')}</div>`
 /** Suggested trades as cards; my own can be loaded into the board. */
 function show(el, found, team, none) {
   el.innerHTML = found.length || !none ? found.map((r, i) => { const [t, k] = points(r[3]); return `<div class="box"><div class="sg fx"><div class="swp">${people(r[1])}<b>⇄</b>${people(r[2], r[0])}</div><div class="foot"><b class="${k}">${t}% win chance</b><span>Other team ${points(r[4])[0]}%, fairness ${r[5].toFixed(0)}</span></div>${summary(r[0], r[1], r[2], team)}</div>${
@@ -101,13 +102,14 @@ function offers() {
   if (rest.length) show($('#near'), mix(rest, 6), team, ''); else $('#near').innerHTML = ''
 }
 
+main.addEventListener('click', e => { const b = e.target.closest('[data-player]'); if (b) openPlayer(+b.dataset.player) })
 await page(async () => {
   if (!M) { main.innerHTML = '<h1>Trades</h1><p>The last week of the season has started, so a trade can’t change anything anymore.</p>'; return }
   if (f.partner === state.me || !f.partner) f.partner = [...teams.keys()].find(t => t !== state.me)
   f.give = []; f.get = []; f.from = ''
   const others = teamOptions().slice(1)
   main.innerHTML = `<h1 id="build">Trades</h1><div class="ctl">${select('Trade with', others, f.partner, 'partner')}</div>
-    <div class="wide even"><div><div class="tb" id="board"></div><p class="note">Games: what each player has left from week ${D.weeks[0]} to the end of the playoffs (${D.end}).</p></div><section><h2 style="margin-top:0">What it does to your team</h2><div id="effect"></div></section></div>
+    <div class="wide even"><div><div class="tb" id="board"></div><p class="note">Games: what each player has left from week ${D.weeks[0]} to the end of the playoffs (${D.end}). Tap a photo to see the player’s numbers.</p></div><section><h2 style="margin-top:0">What it does to your team</h2><div id="effect"></div></section></div>
     <h2>Good for your team</h2><p class="note">Each trade is tried in every week you have left, against your real opponents. The percentages show how much more or less often you’d win a week, and each category.</p><div class="ctl">${select('Sort by', [['me', 'Best for me'], ['mutual', 'Most mutual'], ['fair', 'Fairest']], f.sort, 'sort')}${select('Trade partner', [['', 'All teams'], ...others], '', 'from')}
     <label class="f">Minimum fairness <span id="fv">${f.fair}</span><input type="range" id="fair" min="0" max="100" step="5" value="${f.fair}"></label>
     ${[[1, '1-for-1'], [2, '2-for-2']].map(([n, l]) => `<label class="c"><input type="checkbox" data-n="${n}"${f.size[n] ? ' checked' : ''}>${l}</label>`).join('')}

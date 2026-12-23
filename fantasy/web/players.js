@@ -1,9 +1,10 @@
-import { $, core, main, load, page, player, teamName, teamOptions, photo, color, face, health, esc, select, pills, onPills, table, PLAIN, state } from './site.js'
+import { $, core, main, load, page, player, teamName, teamOptions, photo, color, face, health, esc, select, pills, onPills, table, state } from './site.js'
+import { text as number, profile, VIEWS, weekOptions, rowsOf } from './player_card.js'
 
 const D = await load('players'), keep = { by: 'rank' }, f = { view: 'game', nba: '', owner: '', week: Object.keys(D.weeks).at(-1), id: +new URLSearchParams(location.search).get('player') || null }
 const best = D.game.map(r => r[0])
 const flat = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').toLowerCase()
-const text = (c, v) => v == null ? '–' : c.endsWith('%') ? v.toFixed(1) + '%' : f.view === 'game' ? v.toFixed(1) : Math.round(v)
+const text = (c, v) => number(c, v, f.view)
 
 function matches(q) {
   q = flat(q.trim())
@@ -32,23 +33,15 @@ function search() {
   menu.onpointerdown = e => { const li = e.target.closest('li'); if (li) { e.preventDefault(); pick(+li.dataset.id) } }
 }
 
-async function profile(row) {
-  const p = player(f.id), games = (await load('player-games'))[f.id] ?? []
-  $('#out').innerHTML = `<div class="prof" style="--c:${color(p.nba)}"><img src="${photo(f.id, 600)}" alt=""><div class="in"><h2>${esc(p.name)}</h2>${health(p.health)}${row[1] ? `Number ${row[1]} in the NBA. ` : ''}${esc(core.nba[p.nba][0])}. Fantasy team: ${esc(teamName(p.owner))}.${D.news[f.id] ? '<br>' + esc(D.news[f.id]) : ''}
-    <div class="nine">${core.cats.map((c, i) => `<div><b>${text(c, row[4 + i])}</b><span>${c}</span></div>`).join('')}</div></div></div><h2>Last games</h2>
-    <div class="lt" tabindex="0" role="region" aria-label="Last games"><table><thead><tr><th scope="col" style="text-align:left">Date</th><th scope="col">MIN</th>${core.cats.map(c => `<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${games.map(([d, m, ...v]) =>
-      `<tr><th scope="row" style="text-align:left;font-weight:600">${d}</th><td>${m}</td>${v.map((x, i) => `<td>${x == null ? '–' : core.cats[i].endsWith('%') ? Math.round(x) + '%' : x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
-}
-
-function show() {
-  const all = f.view === 'week' ? D.weeks[f.week] : D[f.view]
+async function show() {
+  const all = rowsOf(D, f.view, f.week)
   $('#week-box').hidden = f.view !== 'week'
   $('#filters').hidden = $('#clear').hidden = false
   $('#clear').hidden = !f.id
   if (f.id) {
     const row = all.find(r => r[0] === f.id)
-    if (row) profile(row)
-    else $('#out').innerHTML = `<p class="off">${esc(player(f.id).name)} didn’t play that week. Pick another week.</p>`
+    const id = f.id, html = await profile(D, id, row, f.view)
+    if (f.id === id) $('#out').innerHTML = html
     return
   }
   const rows = all.filter(([id]) => { const p = player(id); return (!f.nba || p.nba === f.nba) && (!f.owner || String(p.owner) === f.owner) })
@@ -67,8 +60,8 @@ function draw_page() {
     <div class="ctl"><label class="f combo">Find a player<input type="search" id="find" role="combobox" aria-expanded="false" aria-controls="names" autocomplete="off" placeholder="Type a name" value="${f.id ? esc(player(f.id).name) : ''}"><ul id="names" role="listbox" hidden></ul></label>
     <button type="button" class="btn" id="clear">All players</button><span id="filters" class="ctl" style="margin:0">${select('NBA team', [['', 'All teams'], ...nba.map(t => [t, core.nba[t][0]])], f.nba, 'nba')}
     ${select('Fantasy team', [['', 'All teams'], [0, 'Free agents'], ...teamOptions()], f.owner, 'owner')}</span></div>
-    <div class="ctl">${pills([['game', 'Per game'], ['week', 'Per week'], ['total', 'Season total']], f.view, 'view', 'Show')}
-    <span id="week-box">${select('Week', Object.keys(D.weeks).reverse().map(w => [w, `Week ${w} (${core.weeks[w].join(' to ')})${D.open.includes(+w) ? ', so far' : ''}`]), f.week, 'week')}</span></div><div id="out"></div>`
+    <div class="ctl">${pills(VIEWS, f.view, 'view', 'Show')}
+    <span id="week-box">${select('Week', weekOptions(D), f.week, 'week')}</span></div><div id="out"></div>`
   search()
   $('#clear').onclick = () => { f.id = null; history.pushState(null, '', '?'); draw_page() }
   $('#nba').onchange = e => { f.nba = e.target.value; f.id = null; show() }

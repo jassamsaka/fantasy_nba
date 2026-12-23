@@ -69,3 +69,9 @@ footer{max-width:76rem;margin:0 auto;padding:1rem;color:var(--soft);font-size:.8
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .prof .nine:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,auto);justify-content:start;gap:.5rem 2rem}
 .lt .who a{text-decoration:none}.lt .who a:hover{text-decoration:underline}
+.sg button.p{border:0;background:none;color:inherit;font-family:inherit;text-align:left;padding:0;width:100%;cursor:pointer}.sg button.p:hover span{text-decoration:underline;text-decoration-color:#ff8a3d}
+.sheet{width:min(46rem,calc(100vw - 1.5rem));max-height:min(90dvh,56rem);padding:0 1rem 1rem;border:1px solid var(--line);border-radius:1rem;background:var(--card);color:var(--ink);overflow:auto;overscroll-behavior:contain}
+.sheet::backdrop{background:rgb(0 0 0/.65)}
+.sheet .top{position:sticky;top:0;z-index:5;background:var(--card);display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem;padding:.75rem 0}.sheet .top .ctl{margin:0}
+.sheet .prof{grid-template-columns:1fr}.sheet .prof>img{height:10rem;width:100%}.sheet .prof .in{background:rgb(0 0 0/.25)}
+.sheet .nine b{font-size:1.625rem}
