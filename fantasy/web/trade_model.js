@@ -70,12 +70,38 @@ export function model(D) {
     if (now.length < size && D.free != null) { now.push(D.free); moves.push([team, 'adds', D.free]) }
     return now
   }
-  function trade(me, partner, give, get) {
-    const moves = [], changed = { [me]: dist(me, moments(roster(me, give, get, moves))), [partner]: dist(partner, moments(roster(partner, get, give, moves))) }
-    const [mine, theirs] = [me, partner].map(t => [outlook(t), outlook(t, changed)]), [a, b] = [mine, theirs].map(([x, y]) => y.expected - x.expected)
+  const before = {}
+  const today = t => before[t] ??= outlook(t)
+  const after = (team, out, into, moves = []) => dist(team, moments(roster(team, out, into, moves)))
+  function trade(me, partner, give, get, mineAfter) {
+    const moves = [], changed = { [me]: mineAfter ?? after(me, give, get, moves), [partner]: after(partner, get, give, moves) }
+    const [mine, theirs] = [me, partner].map(t => [today(t), outlook(t, changed)]), [a, b] = [mine, theirs].map(([x, y]) => y.expected - x.expected)
     const look = s => s.reduce((n, p) => n + P[p].look, 0), x = look(give), y = look(get), top = Math.max(x, y)
     return { me: mine, them: theirs, moves, theirGain: theirs[1].chance - theirs[0].chance,
       fairness: give.length && get.length ? 50 * (a > 0 && b > 0 ? Math.min(a, b) / Math.max(a, b) : 0) + 50 * (top > 0 ? Math.min(x, y) / top : 1) : 0 }
   }
-  return { outlook, trade }
+
+  const combos = (list, n, from = 0) => n === 0 ? [[]] : list.slice(from).flatMap((x, i) => combos(list, n - 1, from + i + 1).map(c => [x, ...c]))
+  /** Every trade of `give` for as many players or fewer from one other team, worked out in full when it can help.
+   * `allowed` says who may come back; `progress` gets the share done. Returns null once `stale()`. */
+  async function returns(team, give, allowed, stale, progress = () => {}) {
+    const all = ids.filter(t => t !== team).flatMap(t => { const pool = D.roster[t].filter(p => P[p] && allowed(p)); return give.flatMap((_, i) => combos(pool, i + 1)).map(get => [t, get]) }), found = []
+    let last = performance.now()
+    for (const [i, [partner, get]] of all.entries()) {
+      const mine = after(team, give, get)
+      // the partner's own change matters only in the weeks I play them, so a clear loss stays one
+      if (outlook(team, { [team]: mine }).chance > today(team).chance - .02) {
+        const e = trade(team, partner, give, get, mine)
+        found.push([partner, give, get, e.me[1].chance - e.me[0].chance, e.theirGain, e.fairness])
+      }
+      if (performance.now() - last > 40) { // let the page breathe
+        progress(i / all.length)
+        await new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r() }; c.port2.postMessage(0) })
+        if (stale()) return null
+        last = performance.now()
+      }
+    }
+    return found
+  }
+  return { outlook, trade, returns }
 }
