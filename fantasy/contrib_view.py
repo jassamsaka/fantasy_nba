@@ -33,13 +33,12 @@ def weighted_total(df: pd.DataFrame, weights: dict[str, float]) -> pd.Series:
     return sum(df[c] * w for c, w in weights.items()).where(df[list(weights)].notna().any(axis=1))
 
 
-def sort_controls(cats: list[str], key: str, total: str = "Total") -> tuple[str, bool]:
+def sort_controls(cats: list[str], key: str, total: str = "Total", words: tuple[str, str] = ("Highest first", "Lowest first")) -> tuple[str, bool]:
     """Column to sort by and whether the highest comes first."""
     bar = st.container(horizontal=True, vertical_alignment="bottom", gap="medium")
     by = bar.pills("Sort by", [TOTAL, *cats], default=TOTAL, key=f"{key}_by",
                    format_func=lambda c: total if c == TOTAL else c) or TOTAL
-    order = bar.segmented_control("Order", ["High to low", "Low to high"], default="High to low", key=f"{key}_order")
-    return by, order != "Low to high"
+    return by, ui.order_button(bar, key, *words)
 
 
 def ranked(df: pd.DataFrame, by: str, high_first: bool) -> pd.DataFrame:

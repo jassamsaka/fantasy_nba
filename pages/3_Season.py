@@ -70,7 +70,7 @@ if star["star"] is not None:
 st.title("League table")
 bar = st.container(horizontal=True, vertical_alignment="bottom", gap="medium")
 by = bar.pills("Rank teams by", [OVERALL, *cats], default=OVERALL) or OVERALL
-order = bar.segmented_control("Order", ["Best first", "Worst first"], default="Best first") or "Best first"
+best_first = ui.order_button(bar, "season", "Best first", "Worst first")
 
 played = sorted(int(w) for w in weekly_scores(snap)["matchup_period"].unique())
 last_week = max(int(w) for w in snap["meta"]["matchup_periods"])
@@ -127,8 +127,8 @@ for _, t in shown.iterrows():
     rows.append({"name": t["team"], "me": t["team_id"] == me_id, **face(t["team_id"]), "cells": cells,
                  "sub": record_line if week is None else games.get(t["team_id"], ""),
                  "place": int(t["place"] if by == OVERALL else t[f"rank_{by}"])})
-rows.sort(key=lambda r: r["place"], reverse=order == "Worst first")
-st.html(ui.table_html([(OVERALL, "AVG"), *((c, c) for c in cats)], rows, by, order == "Best first"))
+rows.sort(key=lambda r: r["place"], reverse=not best_first)
+st.html(ui.table_html([(OVERALL, "AVG"), *((c, c) for c in cats)], rows, by, best_first))
 st.caption((f"**Forecast** for week {week}, from today's rosters and the games on the schedule. " if coming
             else "Season totals. " if week is None else f"Week {week} totals. ")
            + "AVG is the average place over the nine categories. Blue is the top third of the league, orange the bottom third."
