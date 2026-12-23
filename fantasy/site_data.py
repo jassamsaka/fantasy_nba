@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import requests
 
-from . import injuries, past_week, store, ui
+from . import injuries, past_week, periods, store, ui
 from .absence import Absences
 from .config import CATEGORIES, DEFAULT_CATEGORY_WEIGHTS, PRO_TEAMS, RAW_STATS, TEAM_NAMES
 from .fit import FitModel
@@ -225,6 +225,7 @@ class Site:
         upcoming = games.loc[games["home_real"].isna(), "period"]
         today = int(upcoming.min()) if len(upcoming) else int(games["period"].max())
         weeks = {w: ds for w, ds in self.weeks.items() if games["period"].isin(ds).any()}
+        self.quarters = periods.quarter_scores(done["start"])
         cards = []
         real_box = snap["nba_game_logs"]
         real_box = {g: d for g, d in real_box[real_box["season"] == self.meta["season"]].groupby("game_id")}
@@ -321,11 +322,14 @@ class Site:
         lines = players[players["MIN"] * players["chance"] >= 3].sort_values("MIN", ascending=False)
         out = {"board": ui.scoreboard_html(side(away), side(home), f"{score[0]} – {score[1]}", "forecast score", 1 - g["home_win"], colors),
                "text": text, "lead": f"The {TEAM_NAMES[lead]} should be better in {wins[lead]} of 9.", "cats": ui.versus_html(rows, colors),
-               "why": why, "injured": self.injured(g, players, real, status), "total": [sum(score), round(g["total"] - 24), round(g["total"] + 24)],
-               "margin": f"{PRO_TEAMS[fav]} by {max(gap, 1):.0f}",
+               "why": why, "injured": self.injured(g, players, real, status),
+               "bets": {"parts": {k: [num(x) for x in v] for k, v in periods.expected(g["margin"], g["total"]).items()},
+                        **{k: {i: num(p, 3) for i, p in v.items()} if isinstance(v, dict) else [num(p, 3) for p in v]
+                           for k, v in {**periods.together(g["margin"]), **periods.quarters_ranked(g["total"])}.items()}},
                "players": [[int(r["player_id"]), PRO_TEAMS[int(r["team"])], round(100 * r["chance"]), num(r["MIN"], 1),
                             *[self.category(r, c, 2) for c in DISPLAY_ORDER]] for r in lines.to_dict("records")]}
         if real is not None:
+            out["quarters"] = self.quarters.get(int(g["game_id"]))
             out["real"] = [[int(r["player_id"]), PRO_TEAMS[int(r["team"])], None, int(r["MIN"]), *[self.category(r, c, 0) for c in DISPLAY_ORDER]]
                            for r in real.sort_values("MIN", ascending=False).to_dict("records") if r["player_id"] in self.info.index]
         return out

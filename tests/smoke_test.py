@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 from fantasy.outlook import SeasonOutlook
-from fantasy import store
+from fantasy import periods, store
 from fantasy.config import RAW_STATS
 from fantasy.demo import demo_league
 from fantasy.home_view import advice, board_rows, chance, headline, situation
@@ -110,6 +110,16 @@ def test_forecast(snap, root):
     assert low < 20 < high
 
 
+def test_periods():
+    """Quarters add up to the half, chances add up to one, and an even game favours nobody."""
+    p = periods.expected(6, 230)
+    assert abs(p["h1"][0] - p["q1"][0] - p["q2"][0]) < 1e-9 and abs(sum(p[f"q{i}"][0] for i in range(1, 5)) - 6) < 1e-9
+    even, strong = periods.together(0), periods.together(10)
+    assert abs(sum(strong["double"].values()) - 1) < 1e-9 and strong["double"]["HH"] > strong["double"]["AA"]
+    assert abs(even["double"]["HH"] - even["double"]["AA"]) < 0.01 and strong["sweep"][0] > strong["sweep"][1]
+    assert all(abs(sum(v) - 1) < 1e-9 for v in periods.quarters_ranked(230).values())
+
+
 def test_outlook(sim):
     """A trade keeps roster sizes, giving nothing changes nothing, and a free star helps."""
     model = SeasonOutlook(sim)
@@ -128,6 +138,7 @@ def test_outlook(sim):
 def main(root):
     test_lineup()
     test_home_view()
+    test_periods()
     snap = store.load_snapshot(root=root)
     test_stats_table(snap)
     test_forecast(snap, root)
