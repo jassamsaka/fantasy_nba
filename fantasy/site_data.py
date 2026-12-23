@@ -18,20 +18,17 @@ from .absence import Absences
 from .config import CATEGORIES, DEFAULT_CATEGORY_WEIGHTS, PRO_TEAMS, RAW_STATS, TEAM_NAMES
 from .fit import FitModel
 from .forecast import SPREAD, record, results, season_forecast
-from .home_view import advice, board_rows, headline, join, needed, plain, situation, tidy
-from .league_page import week_data
+from .home_view import advice, board_rows, headline, join, needed, plain, situation
 from .live import STATUS_BINS, STATUS_LABELS, live_matchup
 from .nba_players import stats_table, team_stars, week_players
 from .outlook import PLAYOFF_WEIGHT, SPREAD as WEEK_SPREAD, SeasonOutlook
 from .players import DISPLAY_ORDER, free_agent_contributions, ordered_categories, roster_contributions, team_overview
 from .playoffs import playoff_weeks, span, team_games
 from .projection import Simulator, compare, next_matchup_period, opponent_of
-from .recommend import recommend
 from .season import category_record, rank_teams, season_table, week_results, week_table, weekly_scores
 from .trades import DTD_AVAILABILITY, OUT_AVAILABILITY, STATS, perceived_values, suggest
 
 MIN_GAMES = 5       # games before a player gets a per-game rank
-DROPS = 5           # players per team the pickup search tries to drop
 FREE_AGENTS = "fa"
 
 
@@ -127,28 +124,20 @@ class Site:
                         "photo": ui.photo(player, 130) if player is not None else None, "color": ui.team_color(nba)})
         return out
 
-    def finished_week(self, team, opp, week, players) -> dict | None:
+    def finished_week(self, team, opp, week) -> dict | None:
         found = past_week.result(self.snap, team, opp, week)
         if found is None:
             return None
         (won, lost, tied), rows = found
         ends = ("Won", "Lost") if won > lost else ("Lost", "Won") if won < lost else ("Tied", "Tied")
         first, last = (self.sim.dates[f(self.weeks[week])] for f in (min, max))
-        lists = []
-        for t in (team, opp):
-            mine = players[players["team_id"] == t].sort_values("PTS", ascending=False)
-            lists.append([self.teams[t], ui.player_rows_html([
-                {"id": int(r.player_id), "name": self.info.at[r.player_id, "name"], "team": self.info.at[r.player_id, "pro_team"],
-                 "sub": f"{r.PTS:.0f} pts, {r.REB:.0f} reb, {r.AST:.0f} ast, {r.STL:.0f} stl, {r.BLK:.0f} blk", "health": "",
-                 "value": str(r.games), "unit": "game" if r.games == 1 else "games"}
-                for r in mine.itertuples() if r.player_id in self.info.index])])
         return {"final": True, "opp": opp, "board": ui.scoreboard_html(
                     {"name": self.teams[team], "img": self.star(team)}, {"name": self.teams[opp], "img": self.star(opp)},
                     f"{won} – {lost}", f"Week {week}, final" + (f", {tied} tied" if tied else ""), (won + tied / 2) / len(rows), foot=ends),
                 "title": "You won this week" if won > lost else "You lost this week" if won < lost else "This week ended in a tie",
                 "text": f"{self.teams[team]} {won}, {self.teams[opp]} {lost} in categories" + (f", with {tied} tied" if tied else "")
                         + f". {first:%B} {first.day} to {last:%B} {last.day}.",
-                "cats": ui.versus_html(rows), "side": [], "players": lists}
+                "cats": ui.versus_html(rows), "side": []}
 
     def coming_week(self, team, opp, week, projected) -> dict:
         me, them = projected[0][team], projected[1][opp]
@@ -165,22 +154,6 @@ class Site:
             p_win, score, days_left, games = overall["p_win_matchup"], None, 0, (overall["me_starts"], overall["opp_starts"])
         ahead = f"{days_left} day{'s' * (days_left != 1)} left" if score else "not started"
         today = f" Today: {live['starts_today'][0]} for you, {live['starts_today'][1]} for them." if live is not None else ""
-        lists = []
-        for proj in (me, them):
-            r = self.sim.roster_of(proj.team_id).merge(proj.starts[["player_id", "nba_games", "starts"]], on="player_id", how="left")
-            r = r.fillna({"nba_games": 0, "starts": 0})
-            r = r[r["player_id"].isin(self.sim.players.index)].sort_values(["starts", "nba_games"], ascending=False)
-            rows = []
-            for x in r.itertuples():
-                health = self.health.at[x.player_id, "health"]
-                line = ""
-                if x.player_id in self.averages.index:
-                    a = self.averages.loc[x.player_id]
-                    line = f"{a['PTS']:.1f} pts, {a['REB']:.1f} reb, {a['AST']:.1f} ast"
-                rows.append({"id": x.player_id, "name": self.info.at[x.player_id, "name"], "team": self.info.at[x.player_id, "pro_team"],
-                             "sub": line, "health": "" if health == "Healthy" else health,
-                             "value": f"{x.starts:.0f}", "unit": "start" if round(x.starts) == 1 else "starts"})
-            lists.append([self.teams[proj.team_id], ui.player_rows_html(rows)])
         n = needed(board)
         return {"final": False, "opp": opp, "board": ui.scoreboard_html(
                     {"name": self.teams[team], "sub": f"{games[0]} games left", "img": self.star(team)},
@@ -189,27 +162,20 @@ class Site:
                     f"Week {week}, {ahead}" + (f", {score[2]} tied" if score and score[2] else ""), p_win),
                 "title": headline(p_win, started=score is not None), "text": situation(self.teams[opp], p_win, score, days_left),
                 "cats": ui.versus_html(board_rows(board, show_now=score is not None), cut_after=n, cut_text=f"Win {n} to take the week"),
-                "side": [*advice(board), ("Games left to play", f"{games[0]} for you, {games[1]} for them.{today}")], "players": lists,
-                "chance": p_win}
+                "side": [*advice(board), ("Games left to play", f"{games[0]} for you, {games[1]} for them.{today}")]}
 
     def matchups(self):
-        self.averages = stats_table(self.snap["players"], self.cats).set_index("player_id")
         tiles = {t: self.tiles(t) for t in self.teams}
         self.write("matchup/weeks", tiles)
-        for week, days in self.weeks.items():
+        for week in self.weeks:
             left = self.sim.periods_for(week)
             if left:
-                league = week_data(self.sim, self.snap, week, "")
-                self.write(f"matchup/league-{week}", {"live": league["live"], "cats": {
-                    c["name"]: [[r["id"], num(r["lo"], 4), num(r["mean"], 4), num(r["hi"], 4)] for r in c["rows"]] for c in league["cats"]}})
                 projected = [{t: self.sim.project_team(t, self.sim.roster_of(t), left, seat) for t in self.teams} for seat in (0, 1)]
-            else:
-                players = past_week.player_weeks(self.snap, days)
             for t in self.teams:
                 opp = opponent_of(self.snap, t, week)
                 if opp not in self.teams:
                     continue
-                found = self.coming_week(t, opp, week, projected) if left else self.finished_week(t, opp, week, players)
+                found = self.coming_week(t, opp, week, projected) if left else self.finished_week(t, opp, week)
                 if found:
                     self.write(f"matchup/{t}-{week}", found)
 
@@ -501,12 +467,9 @@ class Site:
         # the slow part runs next to the rest, one task per team on every processor
         with ProcessPoolExecutor(max_workers=os.cpu_count(), initializer=start_worker, initargs=(self.snap,)) as pool:
             ideas = {t: [pool.submit(trade_ideas, t, hurt) for hurt in (False, True)] for t in self.teams} if self.outlook.weeks else {}
-            pickups = {t: pool.submit(pickup_ideas, t, self.now) for t in self.teams}
             for step in (self.core, self.matchups, self.players, self.betting, self.season, self.impact, self.playoffs):
                 step()
             self.trades({t: [f.result() for f in both] for t, both in ideas.items()})
-            for t, f in pickups.items():
-                self.write(f"pickups/{t}", f.result())
 
 
 def all_fits(model: FitModel, team: int, ids: list[int], drops: list[int]) -> np.ndarray:
@@ -547,20 +510,3 @@ def trade_ideas(team: int, include_injured: bool) -> list:
         if gain >= 0.005:
             out.append([int(r.partner_id), [int(p) for p in r.give_ids], [int(p) for p in r.get_ids], num(gain), num(e.their_gain, 4), num(e.fairness, 1)])
     return out
-
-
-def pickup_ideas(team: int, week: int) -> dict:
-    """Free players who would help this week, for each of the team's least valuable players as the one to drop."""
-    snap = _WORK["snap"]
-    sim = _WORK.setdefault("full", Simulator(snap, n_sims=2000))
-    periods, opp = sim.periods_for(week), opponent_of(snap, team, week)
-    roster = sim.roster_of(team)
-    if not periods or opp is None or opp not in set(snap["rosters"]["team_id"]):
-        return {"week": week, "drops": []}
-    healthy = [int(p) for p in roster.loc[roster["lineup_slot"] != 13, "player_id"]]
-    drops, cats = [], ordered_categories(sim.cat_ids)
-    for p in sorted(healthy, key=lambda p: sim.values.get(p, -99.0))[:DROPS]:
-        found, _ = recommend(sim, team, opp, periods, drop_id=p, n=20)
-        drops.append([p, [[int(r["player_id"]), tidy(r["status"]), int(r["games"]), num(r["pct_owned"], 0), num(r["d_p_win_matchup"], 3),
-                           num(r["d_expected_cats"], 2), *[num(r[f"d_{c}"], 3) for c in cats]] for r in found.to_dict("records")]])
-    return {"week": week, "drops": drops}
