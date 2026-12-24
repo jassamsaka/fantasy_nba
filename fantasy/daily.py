@@ -113,9 +113,10 @@ def _pickups(sim, me_id, opp_id, periods, weights):
     for _, r in recs.iterrows():
         f = fit.loc[r["player_id"]] if r["player_id"] in fit.index else None
         out.append({
-            "name": r["name"], "team": r["team"], "status": _status(sim.players.at[r["player_id"], "injury_status"]), "games_left_this_week": int(r["games"]),
+            "player_id": int(r["player_id"]), "name": r["name"], "team": r["team"], "status": _status(sim.players.at[r["player_id"], "injury_status"]), "games_left_this_week": int(r["games"]),
             "pct_owned": _r(r["pct_owned"], 0),
             "this_week_extra_cats": _r(r["week_gain"], 2),
+            "week_win_chance_change_pts": _r(r["d_p_win_matchup"] * 100, 0),
             "this_week_win_rate_change_pts": {c: _r(r[f"d_{c}"] * 100, 0) for c in cats if weights[c] > 0},
             "rest_of_season_fit_cats_per_week": None if f is None else _r(sum(f[c] * weights[c] for c in cats), 2),
         })
