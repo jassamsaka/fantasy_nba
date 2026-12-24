@@ -97,8 +97,4 @@ footer{max-width:76rem;margin:0 auto;padding:1rem;color:var(--soft);font-size:.8
 .act:hover{background:#ff8a3d;color:#1a0d03}.act:focus-visible{outline:2px solid #ff8a3d}
 .lt .gone>.who>*{opacity:1}.lt .gone>.who>div>:not(.act){opacity:.45}
 #squad .lt{max-height:none}
-.places{display:grid;grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr));gap:.5rem;margin-bottom:.75rem}
-.places button{font:400 .8125rem var(--st-font);color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:.75rem;padding:.5rem .75rem;text-align:left;cursor:pointer}
-.places button:hover,.places button[aria-pressed=true]{border-color:#ff8a3d}.places button:focus-visible{outline:2px solid #ff8a3d}
-.places small{display:block;font-size:.75rem;color:var(--soft)}.places strong{font:900 1.375rem/1.2 var(--st-heading-font)}.places strong b{font:inherit}
-#places-all .lt{max-height:none}
+.ctl.small{align-items:flex-end}
