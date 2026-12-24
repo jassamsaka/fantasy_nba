@@ -54,15 +54,15 @@ export const tabbed = (panes, open, label) => `<div class="tabbed"><div class="t
   `<button type="button" data-v="${k}" aria-pressed="${k === open}">${short ? `<span class="long">${esc(name)}</span><span class="short">${esc(short)}</span>` : esc(name)}</button>`).join('')}</div>
   ${Object.entries(panes).map(([k, [, html]]) => `<div data-pane="${k}"${k === open ? '' : ' hidden'}>${html}</div>`).join('')}</div>`
 /** Makes the tabs work; returns a function that opens a tab. */
-export function onTabs(pick) {
-  const box = $('.tabbed'), bar = $('.tabs', box)
+export function onTabs(pick, el = main) {
+  const box = $('.tabbed', el), bar = $('.tabs', box)
   const open = v => { for (const p of box.querySelectorAll(':scope > [data-pane]')) p.hidden = p.dataset.pane !== v; for (const b of bar.children) b.ariaPressed = String(b.dataset.v === v); pick(v) }
   onPills(bar, open)
   return open
 }
 
 /** Table with photos, sorted by the pills, the order button or a tap on a heading.
- * cols: [key, heading, small line]; rows: {id, nba, logo, name, sub (html), me, c: {key: [number to sort by, text, small line, "hi" / "lo"]}}.
+ * cols: [key, heading, small line]; rows: {id (a player) or star (a team's best player, for the photo), nba, logo, name, sub (html), me, c: {key: [number to sort by, text, small line, "hi" / "lo"]}}.
  * `keep` holds the sorting, so it survives a change of team. */
 export function table(el, { cols, rows, first = 'Player', words = ['Highest first', 'Lowest first'], label, keep, low = false, menu = true, limit }) {
   keep.by = cols.some(c => c[0] === keep.by) ? keep.by : cols[0][0]
@@ -82,8 +82,8 @@ export function table(el, { cols, rows, first = 'Player', words = ['Highest firs
       `<div class="lt" tabindex="0" role="region" aria-label="${esc(label)}"><table><thead><tr><th scope="col" class="who">${esc(first)}</th>${cols.map(([k, h, s]) =>
         `<th scope="col" class="${k === by ? 'on' : ''}"${k === by ? ` aria-sort="${high ? 'descending' : 'ascending'}"` : ''}><button type="button" data-k="${esc(k)}">${esc(h)}${k === by ? (high ? ' ▼' : ' ▲') : ''}${s ? `<small>${esc(s)}</small>` : ''}</button></th>`).join('')
       }</tr></thead><tbody>${cut.map(r => `<tr class="${r.me ? 'me' : r.cls ?? ''}"><th scope="row" class="who"><div><b>${r.place}</b>${r.logo
-        ? `<span class="face" style="--c:#fff"><img src="${logo(r.logo)}" alt="" loading="lazy" style="object-fit:contain;padding:.125rem"></span>` : face(r.id, r.nba)
-      }<div><strong>${r.link ? `<a href="${r.link}">${esc(r.name)}</a>` : r.player ? `<button type="button" class="name" data-player="${r.id}">${esc(r.name)}</button>` : esc(r.name)}</strong><small>${r.sub ?? ''}</small></div>${r.act ?? ''}</div></th>${cols.map(([k]) => {
+        ? `<span class="face" style="--c:#fff"><img src="${logo(r.logo)}" alt="" loading="lazy" style="object-fit:contain;padding:.125rem"></span>` : face(r.id ?? r.star, r.nba)
+      }<div><strong>${r.id ? `<button type="button" class="name" data-player="${r.id}">${esc(r.name)}</button>` : esc(r.name)}</strong><small>${r.sub ?? ''}</small></div>${r.act ?? ''}</div></th>${cols.map(([k]) => {
         const [, text, small, tone] = r.c[k]
         return `<td class="${tone ?? ''}${k === by ? ' on' : ''}"><span>${esc(text)}${small ? `<small>${esc(small)}</small>` : ''}</span></td>`
       }).join('')}</tr>`).join('')}</tbody></table></div>` + (cut.length < shown.length ? `<button type="button" class="btn" data-all>Show all ${shown.length}</button>` : '')
@@ -130,4 +130,9 @@ const paint = m => { if (m === 'auto') delete document.documentElement.dataset.t
 let mode = MODES.includes(saved.get('theme')) ? saved.get('theme') : 'auto'
 paint(mode)
 theme.onclick = () => { mode = MODES[(MODES.indexOf(mode) + 1) % 3]; saved.set('theme', mode); paint(mode) }
+// a tap on a player anywhere opens his window over the page
+document.addEventListener('click', async e => {
+  const at = e.target.closest('[data-player]') ?? (e.target.closest('button,a,select,input') ? null : e.target.closest('.lt .who')?.querySelector('[data-player]'))
+  if (at) (await import(`./player_card.js?v=${document.body.dataset.built}`)).openPlayer(+at.dataset.player)
+})
 addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden' }, true) // no photo: leave the colour

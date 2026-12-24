@@ -46,7 +46,7 @@ function hurt(g, d, averages) {
   const side = t => {
     const all = d.injured.filter(r => r[1] === t).sort((x, y) => (of(y[0])?.[3] ?? 0) - (of(x[0])?.[3] ?? 0))
     return `<section><h3>${core.nba[t][0]}</h3>${all.map(([id, , status, what, chance]) => { const s = of(id)
-      return `<div class="hurt">${face(id, t)}<div><strong>${esc(player(id).name)}</strong><small>${tag({ ...player(id), health: 'Healthy' }, t)}</small><small>${s ? `${s[4].toFixed(1)} PTS, ${s[5].toFixed(1)} REB, ${s[6].toFixed(1)} AST` : 'No games this season'}</small></div><div>${health(status)}<small>${[what, chance ? `${chance}% to play` : ''].filter(Boolean).map(esc).join(', ')}</small></div></div>` }).join('') || '<p class="note">Nobody listed.</p>'}</section>`
+      return `<div class="hurt"><button type="button" class="pic" data-player="${id}" tabindex="-1" aria-hidden="true">${face(id, t)}</button><div><strong><button type="button" class="name" data-player="${id}">${esc(player(id).name)}</button></strong><small>${tag({ ...player(id), health: 'Healthy' }, t)}</small><small>${s ? `${s[4].toFixed(1)} PTS, ${s[5].toFixed(1)} REB, ${s[6].toFixed(1)} AST` : 'No games this season'}</small></div><div>${health(status)}<small>${[what, chance ? `${chance}% to play` : ''].filter(Boolean).map(esc).join(', ')}</small></div></div>` }).join('') || '<p class="note">Nobody listed.</p>'}</section>`
   }
   const note = d.real ? 'Listed out that day and did not play.' : p === B.today ? 'Players who are out get no minutes in this forecast. Their minutes go to their teammates.'
     : 'Status today. By this game some of them may be back, and the forecast counts that chance.'
@@ -90,7 +90,9 @@ async function one(g) {
   box(); lines(); scrollTo(0, 0)
 }
 
+let at
 const route = async () => {
+  at = location.search
   if (!B) { main.innerHTML = '<h1>Betting</h1><p>Forecasts appear after the next daily update.</p>'; return }
   const id = +new URLSearchParams(location.search).get('game'), g = B.games.find(x => x[0] === id)
   await (g ? one(g) : all())
@@ -100,5 +102,5 @@ main.addEventListener('click', e => { // open games without loading the page aga
   if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return
   e.preventDefault(); history.pushState(null, '', a.getAttribute('href')); page(route)
 })
-addEventListener('popstate', () => page(route))
+addEventListener('popstate', () => { if (location.search !== at) page(route) }) // closing a player's window changes nothing here
 await page(route)

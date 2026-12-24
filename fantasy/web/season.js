@@ -17,7 +17,7 @@ function league() {
   const lead = (t, beats, place) => !odds ? { all: [beats, String(beats), '', tone(place)] }
     : Object.fromEntries(ODDS.map(([key], k) => [key, odds[t] ? [odds[t][k], pct(odds[t][k]), '', tone(places[k](t))] : [null, '–', '', '']]))
   table($('#league'), { keep, first: 'Team', label: 'League table', words: ['Best first', 'Worst first'], cols: [...first, ...core.cats.map(c => [c, c])],
-    rows: rows.map(([t, beats, place, ...v]) => { const x = teams.get(t); return { id: x.star, nba: x.nba, name: x.name, me: t === state.me, sub: esc(W ? W.sub[t] ?? '' : D.record[t]),
+    rows: rows.map(([t, beats, place, ...v]) => { const x = teams.get(t); return { star: x.star, nba: x.nba, name: x.name, me: t === state.me, sub: esc(W ? W.sub[t] ?? '' : D.record[t]),
       c: { ...lead(t, beats, place), ...Object.fromEntries(core.cats.map((c, i) => [c, [-v[i][1], v[i][0], nth(v[i][1]), tone(v[i][1])]])) } } }) })
   $('#about').innerHTML = (W ? W.coming ? `<b>Forecast</b> for week ${f.week}, from today’s rosters and the games on the schedule. ` : `Week ${f.week} totals. ` : odds ? '<b>Title</b> is the chance to become champion: the rest of the season, the seeding and the playoff bracket played out 20,000 times with today’s rosters. ' +
       'A round goes to whoever wins more of the nine categories; seeds go by all categories won. <b>Round</b> is the chance to win one playoff round against the teams likely to be there. The categories are season totals. ' : 'Season totals. ') +
@@ -28,7 +28,7 @@ function versus(t) {
   const tone = p => p >= .6 ? 'hi' : p <= .4 ? 'lo' : ''
   table($('#versus'), { keep: keepV, first: 'Opponent', label: 'Chances in a playoff round', words: ['Easiest first', 'Hardest first'],
     cols: [['win', 'Win', 'the round'], ...core.cats.map(c => [c, c])], rows: (D.versus[t] ?? []).map(([o, win, v]) => { const x = teams.get(o)
-      return { id: x.star, nba: x.nba, name: x.name, me: o === state.me, sub: `${pct(D.odds[o][0])} to win the title`,
+      return { star: x.star, nba: x.nba, name: x.name, me: o === state.me, sub: `${pct(D.odds[o][0])} to win the title`,
         c: { win: [win, pct(win), '', tone(win)], ...Object.fromEntries(core.cats.map((c, i) => [c, [v[i], pct(v[i]), '', tone(v[i])]])) } } }) })
 }
 

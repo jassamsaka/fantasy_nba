@@ -22,7 +22,7 @@ const amount = (c, v) => c.endsWith('%') ? (100 * v).toFixed(1) + '%' : v.toFixe
 /** Teams at a glance: every team's players added up over the season, or the league table of a week, with the trade counted in. */
 function teamsView(x, e) {
   const me = state.me, n = teams.size, live = season.live && season.weeks[season.live], w = league.week
-  const third = p => p <= n / 3 ? 'hi' : p > n * 2 / 3 ? 'lo' : '', row = (t, sub, c) => { const team = teams.get(t); return { id: team.star, nba: team.nba, name: team.name, me: t === me, sub, c } }
+  const third = p => p <= n / 3 ? 'hi' : p > n * 2 / 3 ? 'lo' : '', row = (t, sub, c) => { const team = teams.get(t); return { star: team.star, nba: team.nba, name: team.name, me: t === me, sub, c } }
   $('#squad-pick').innerHTML = select('Show', [['season', 'This season'], ...(live ? [['live', `Week ${season.live}, so far`]] : []), ...D.weeks.map(k => { const [a, b] = x.week(k).map(s => nth(s[me].place))
     return [k, `Week ${k}${k > D.regular ? ', playoffs' : ''}: ${a === b ? a : `${a} → ${b}`}`] })], w, 'league-week')
   $('#league-week').onchange = ev => { league.week = ev.target.value; teamsView(x, e) }
@@ -79,7 +79,7 @@ function effect() {
     const cell = (v, ...rest) => [left ? null : v ?? null, ...rest]
     const label = left ? `Keep ${p.name}` : fresh ? `Leave ${p.name} out of the trade` : `Take ${p.name} out of your team`
     const act = fresh && !get.includes(id) || left && !give.includes(id) ? '' : `<button type="button" class="act" data-swap="${id}" title="${esc(label)}" aria-label="${esc(label)}">${left ? '↺' : '×'}</button>`
-    return { id, act, nba: p.nba, name: p.name, player: true, cls: left ? 'gone' : fresh ? 'me' : '', sub: `${tag(p)}${left ? ', leaves' : fresh ? ', <b class="up">new</b>' : ''}`,
+    return { id, act, nba: p.nba, name: p.name, cls: left ? 'gone' : fresh ? 'me' : '', sub: `${tag(p)}${left ? ', leaves' : fresh ? ', <b class="up">new</b>' : ''}`,
       c: { adds: cell(adds, left ? '–' : points(adds)[0] + '%'), total: cell(t, signed(t), '', tone(t, 1)),
         ...Object.fromEntries(core.cats.map((c, i) => [c, cell(z[i], signed(z[i]), raw[i] == null ? '' : c.endsWith('%') ? (100 * raw[i]).toFixed(1) + '%' : raw[i].toFixed(1), tone(z[i], .5))])) } }
   }
@@ -173,8 +173,8 @@ function offers() {
 
 main.addEventListener('click', e => {
   const swap = e.target.closest('[data-swap]')
-  if (swap) { const id = +swap.dataset.swap, side = D.roster[state.me].includes(id) ? 'give' : 'get'; f[side] = f[side].includes(id) ? f[side].filter(x => x !== id) : [...f[side], id]; draw(); return }
-  const b = e.target.closest('[data-player]'); if (b) openPlayer(+b.dataset.player) })
+  if (swap) { const id = +swap.dataset.swap, side = D.roster[state.me].includes(id) ? 'give' : 'get'; f[side] = f[side].includes(id) ? f[side].filter(x => x !== id) : [...f[side], id]; draw() }
+})
 await page(async () => {
   if (!M) { main.innerHTML = '<h1>Trades</h1><p>The last week of the season has started, so a trade can’t change anything anymore.</p>'; return }
   if (f.partner === state.me || !f.partner) f.partner = [...teams.keys()].find(t => t !== state.me)

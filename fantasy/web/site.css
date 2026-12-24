@@ -68,13 +68,7 @@ footer{max-width:66rem;margin:0 auto;padding:1rem;color:var(--soft);font-size:.8
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .prof .nine:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,auto);justify-content:start;gap:.5rem 2rem}
-.lt .who a{text-decoration:none}.lt .who a:hover{text-decoration:underline}
 .sg button.p{border:0;background:none;color:inherit;font-family:inherit;text-align:left;padding:0;width:100%;cursor:pointer}.sg button.p:hover span{text-decoration:underline;text-decoration-color:#ff8a3d}
-.sheet{width:min(46rem,calc(100vw - 1.5rem));max-height:min(90dvh,56rem);padding:0 1rem 1rem;border:1px solid var(--line);border-radius:1rem;background:var(--card);color:var(--ink);overflow:auto;overscroll-behavior:contain}
-.sheet::backdrop{background:rgb(0 0 0/.65)}
-.sheet .top{position:sticky;top:0;z-index:5;background:var(--card);display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem;padding:.75rem 0}.sheet .top .ctl{margin:0}
-.sheet .prof{grid-template-columns:1fr}.sheet .prof>img{height:7rem;width:100%}.sheet .prof .in{background:rgb(0 0 0/.25)}
-.sheet .nine b{font-size:1.375rem}
 .hurt{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.625rem;padding:.375rem 0;border-bottom:1px solid var(--line)}
 .hurt strong,.hurt small{display:block}.hurt small{font-size:.75rem;opacity:.8}.hurt>:last-child{text-align:right}
 .up{color:light-dark(#157f3d,#4ade80)}.down{color:light-dark(#b42318,#ff9b8f)}
@@ -110,3 +104,22 @@ footer{max-width:66rem;margin:0 auto;padding:1rem;color:var(--soft);font-size:.8
 .opts span{flex:1 0 auto;font-weight:600}.opts .top{border-color:#ff8a3d}.opts .hit{background:light-dark(#dcfce7,#0f2e1a)}
 #bet-players{margin-top:.5rem}.qt{margin-top:.375rem}.lt.qt tbody th{font-weight:700}
 .tabbed h2{margin:.25rem 0 .375rem}.tabbed h2 small{font:600 .8125rem var(--st-font);margin-left:.375rem;color:var(--soft)}
+/* a player's window: over the page on a computer, nearly the whole screen on a phone */
+.sheet{width:min(54rem,calc(100vw - 2rem));height:min(88dvh,50rem);max-height:none;padding:0;border:1px solid var(--line);border-radius:1rem;background:var(--card);color:var(--ink);overflow:auto;overscroll-behavior:contain}
+.sheet::backdrop{background:rgb(0 0 0/.65)}
+.hero{position:sticky;top:0;z-index:6;display:flex;align-items:flex-end;gap:.75rem;padding:.5rem 3.5rem 0 1rem;background:linear-gradient(90deg,var(--c),color-mix(in srgb,var(--c) 70%,#000));color:#fff}
+.hero img{height:5.5rem;width:auto;display:block}.hero>div{padding-bottom:.625rem;min-width:0}.hero h2{margin:0;font-size:1.5rem;color:#fff}.hero p{margin:0;font-size:.8125rem;color:#fff}.hero .own{color:inherit}.hero .hp{font-size:.6875rem;padding:0 .3125rem}
+.hero .x{position:absolute;top:.625rem;right:.75rem;width:2.5rem;height:2.5rem;border:0;border-radius:50%;background:rgb(0 0 0/.45);color:#fff;font-size:1.125rem;cursor:pointer}.hero .x:hover{background:#ff8a3d;color:#1a0d03}.hero .x:focus-visible{outline:2px solid #fff}
+.sheet .body{padding:.75rem 1rem 1rem}.sheet .nine{display:grid;grid-template-columns:repeat(9,1fr);gap:.375rem;margin:0 0 .75rem;text-align:center}.sheet .nine b{display:block;font:900 1.25rem/1.1 var(--st-heading-font)}.sheet .nine span{font-size:.6875rem;color:var(--soft)}
+.sheet .tabbed{border:0;padding:0}.sheet .tabs{margin:0 0 .5rem;padding:0}
+.log.lt{max-height:none}.log table{width:100%;font-size:.8125rem;font-variant-numeric:tabular-nums}.log :is(th,td){padding:.375rem .5rem;white-space:nowrap}.log td{text-align:center}.log td small{display:block;font-size:.6875rem;color:var(--soft)}
+.log th:first-child{text-align:left;position:sticky;left:0;background:var(--card);z-index:1}.log tbody th>div{display:flex;align-items:center;gap:.625rem;font-weight:600}.log th span{font-weight:700}.log th small{display:block;font-weight:400;color:var(--soft);font-size:.6875rem}
+.log .mon th{font-weight:800;font-size:.875rem;padding-top:.75rem}.log td.on{font-weight:800}
+.log i{font-style:normal;min-width:2.875rem}.avg tbody th>div{display:block}
+.pic{all:unset;cursor:pointer}.lt .who:has([data-player]){cursor:pointer}
+button.pc{border:0;padding:0;font:inherit;text-align:left;width:100%;cursor:pointer}
+@media (max-width:640px){
+  .sheet{width:100vw;max-width:none;height:94dvh;margin:auto 0 0;border-width:1px 0 0;border-radius:1rem 1rem 0 0}
+  .hero img{height:4.5rem}.hero h2{font-size:1.25rem}.sheet .nine{grid-template-columns:repeat(5,1fr)}.sheet .body{padding:.75rem .75rem 1.5rem}
+  .log tbody th>div{gap:.375rem}.log :is(th,td){padding:.375rem}
+}

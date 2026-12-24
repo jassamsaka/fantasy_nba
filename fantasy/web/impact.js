@@ -10,7 +10,7 @@ function glance() {
   const place = (a, v) => a.filter(x => x > v).length + 1, t3 = p => p <= n / 3 ? 'hi' : p > 2 * n / 3 ? 'lo' : ''
   table($('#teams'), { keep: keep.teams, first: 'Team', label: 'Teams at a glance', cols: heads(even), rows: D.teams.map(([t, ...z], k) => {
     const x = teams.get(t), p = place(sums, sums[k])
-    return { id: x.star, nba: x.nba, name: x.name, me: t === state.me, sub: t === state.me ? `${signed(total(z, weights))} with your weights` : '', c: { total: [sums[k], signed(sums[k]), `${p} of ${n}`, t3(p)],
+    return { star: x.star, nba: x.nba, name: x.name, me: t === state.me, sub: t === state.me ? `${signed(total(z, weights))} with your weights` : '', c: { total: [sums[k], signed(sums[k]), `${p} of ${n}`, t3(p)],
       ...Object.fromEntries(core.cats.map((c, i) => { const q = place(D.teams.map(r => r[i + 1]), z[i]); return [c, [z[i], signed(z[i]), `${q} of ${n}`, t3(q)]] })) } }
   }) })
 }

@@ -202,11 +202,21 @@ class Site:
                                "open": [w for w in weeks if max(self.weeks[w]) > last], "min_games": MIN_GAMES,
                                "news": {int(p): n for p, n in self.health["news"].items() if n}})
         when = self.snap["pro_schedule"].groupby("scoring_period")["date"].first()
-        games = {}
+        # who met whom, and the score: only known for leagues with the NBA's own schedule and box scores
+        sides, points = {}, {}
+        if {"nba_games", "nba_game_logs"} <= set(self.snap):
+            sides = {g: (h, a) for g, h, a in self.snap["nba_games"][["game_id", "home", "away"]].itertuples(index=False)}
+            points = logs.groupby(["game_id", "team"])["PTS"].sum().to_dict()
+
+        def game(r):
+            day, (home, away) = when[r["scoring_period"]], sides.get(r.get("game_id"), (None, None))
+            line = [f"{day:%B}", f"{day:%a} {day.day}", "", 0, None, None]
+            if r.get("team") in (home, away) and home is not None:
+                own, other = r["team"], away if r["team"] == home else home
+                line = [*line[:2], PRO_TEAMS[other], int(own == home), *(num(points.get((r["game_id"], t)), 0) for t in (own, other))]
+            return [*line, *(int(r[c]) for c in ["MIN", "PTS", "REB", "AST", "STL", "BLK", "3PM", "FGM", "FGA", "FTM", "FTA", "TO"])]
         for p, g in logs[logs["MIN"] > 0].sort_values("scoring_period", ascending=False).groupby("player_id"):
-            games[int(p)] = [[f"{when[r['scoring_period']]:%a, %b %d}", int(r["MIN"]), *[self.category(r, c, 0) for c in self.cats]]
-                             for r in g.head(10).to_dict("records")]
-        self.write("player-games", games)
+            self.write(f"player/{int(p)}", [game(r) for r in g.to_dict("records")])
 
     @staticmethod
     def category(row, cat, digits=1):
