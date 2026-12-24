@@ -1,4 +1,5 @@
 import { $, core, main, load, page, player, logo, face, court, health, esc, select, pills, onPills, table, PLAIN, pct } from './site.js'
+import { bets } from './bets.js'
 
 const odds = p => (1 / Math.min(Math.max(p, .01), .99)).toFixed(2)
 const CATS = ['PTS', 'REB', 'AST', 'STL', 'BLK', '3PM', 'FG%', 'FT%', 'TO'], keep = { lines: {}, least: {}, box: {} }
@@ -6,7 +7,7 @@ const B = await load('betting').catch(() => null)
 const NOTE = '<p class="note">These are estimates, not advice. The odds are fair odds (1 divided by the chance), not a bookmaker’s: a bookmaker pays less and also knows late injury news. Games further ahead are less certain, because injuries will change.</p>'
 const weekOf = p => B.weeks.find(w => B.games.some(g => g[1] === w && g[2] === p))
 const STEPS = { PTS: [10, 15, 20, 25, 30], REB: [4, 6, 8, 10, 12], AST: [2, 4, 6, 8, 10], STL: [1, 2, 3], BLK: [1, 2, 3], '3PM': [1, 2, 3, 4, 5], TO: [1, 2, 3, 4, 5] }
-let week = B && weekOf(B.today), day = B?.today, stat = 'PTS'
+let week = B && weekOf(B.today), day = B?.today, stat = 'PTS', pane = 'bets' // the open tab stays the same from game to game
 
 // chance to finish above a line: negative binomial, as in forecast.chance_over
 const lgamma = x => { let s = 1.000000000190015, y = x; const t = x + 5.5; for (const c of [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, .1208650973866179e-2, -.5395239384953e-5]) s += c / ++y; return (x + .5) * Math.log(t) - t + Math.log(2.5066282746310005 * s / x) }
@@ -40,7 +41,7 @@ function all() {
 
 /** Who is hurt on both sides, the players with the most minutes first. */
 function hurt(g, d, averages) {
-  if (!d.injured) return ''
+  if (!d.injured) return '<p class="note">No injury list was saved that day.</p>'
   const [, , p, a, h] = g, of = id => averages.find(r => r[0] === id)
   const side = t => {
     const all = d.injured.filter(r => r[1] === t).sort((x, y) => (of(y[0])?.[3] ?? 0) - (of(x[0])?.[3] ?? 0))
@@ -49,19 +50,25 @@ function hurt(g, d, averages) {
   }
   const note = d.real ? 'Listed out that day and did not play.' : p === B.today ? 'Players who are out get no minutes in this forecast. Their minutes go to their teammates.'
     : 'Status today. By this game some of them may be back, and the forecast counts that chance.'
-  return `<h2>Injuries</h2><p>${note} The numbers are their season averages.</p><div class="wide even">${side(a)}${side(h)}</div>`
+  return `<p class="note">${note} The numbers are their season averages.</p><div class="wide even">${side(a)}${side(h)}</div>`
 }
 
 async function one(g) {
   const [id, w, , a, h] = g, d = (await load(`betting/${w}`))[id], averages = (await load('players')).game
   week = w
-  main.innerHTML = `<div class="ctl"><a class="btn" href="betting.html" style="text-decoration:none">← All games</a></div>${d.board}<p style="margin-top:1rem">${d.text}</p>
-    <h2>Bets</h2>
-    <div class="wide even"><section><h2>Nine categories</h2><p>${d.lead}</p>${d.cats}</section><section class="say"><h2>Why</h2><ul>${d.why.map(x => `<li>${x}</li>`).join('')}</ul></section></div>
-    ${hurt(g, d, averages)}
-    <h2>Players</h2><p>What each player should do if they play. A tired, returning or doubtful player is already marked down.</p>
-    <div class="ctl">${pills([[a, core.nba[a][0]], [h, core.nba[h][0]]], a, 'side', 'Team')}${d.real ? pills([['players', 'Forecast'], ['real', 'Final']], 'players', 'mode', 'Numbers') : ''}</div><div id="box"></div>
-    <h2>Player odds</h2><div class="ctl">${pills(Object.keys(B.spread).map(s => [s, s]), stat, 'stat', 'Category')}${pills([['line', 'Over or under'], ['least', 'At least']], 'line', 'kind', 'Kind of bet')}</div><div id="lines"></div>${NOTE}`
+  const nba = t => core.nba[t][0], panes = {
+    bets: ['Bets', ''],
+    players: ['Players', `<div class="ctl">${pills([[a, nba(a)], [h, nba(h)]], a, 'side', 'Team')}${d.real ? pills([['players', 'Forecast'], ['real', 'Final']], 'players', 'mode', 'Numbers') : ''}</div><div id="box"></div>
+      <p class="note">What each player should do if they play. A tired, returning or doubtful player is already marked down.</p>`],
+    odds: ['Player odds', `<div class="ctl">${pills(Object.keys(B.spread).map(s => [s, s]), stat, 'stat', 'Category')}${pills([['line', 'Over or under'], ['least', 'At least']], 'line', 'kind', 'Kind of bet')}</div><div id="lines"></div>`],
+    injuries: ['Injuries', hurt(g, d, averages)],
+    cats: ['Nine categories', `<div class="wide even"><section><p>${d.lead}</p>${d.cats}</section><section class="say"><h3>Why</h3><ul>${d.why.map(x => `<li>${x}</li>`).join('')}</ul></section></div>`],
+  }
+  main.innerHTML = `<div class="ctl"><a class="btn" href="betting.html" style="text-decoration:none">← All games</a></div>${d.board}<p>${d.text}</p>
+    <div class="box tabbed"><div class="tabs" id="panes" role="group" aria-label="Parts of this game">${Object.entries(panes).map(([k, [name]]) => `<button type="button" data-v="${k}" aria-pressed="${k === pane}">${name}</button>`).join('')}</div>
+      ${Object.entries(panes).map(([k, [, html]]) => `<div id="${k}"${k === pane ? '' : ' hidden'}>${html}</div>`).join('')}</div>${NOTE}`
+  onPills($('#panes'), v => { pane = v; for (const k in panes) $('#' + k).hidden = k !== v })
+  bets($('#bets'), g, d, { odds, over, CATS })
   let side = a, mode = 'players', kind = 'line'
   const box = () => table($('#box'), { keep: keep.box, menu: false, label: 'Players in this game', cols: [['MIN', 'MIN'], ...(mode === 'players' ? [['plays', 'Plays']] : []), ...CATS.map(c => [c, c])],
     rows: d[mode].filter(r => r[1] === side).map(([pid, nba, chance, min, ...v]) => { const p = player(pid); return { id: pid, nba, name: p.name, sub: (d.real ? '' : health(p.health)) + nba, c: { MIN: [min, Math.round(min)], plays: [chance, chance + '%'],

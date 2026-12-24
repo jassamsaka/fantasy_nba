@@ -232,6 +232,10 @@ class Site:
         today = int(upcoming.min()) if len(upcoming) else int(games["period"].max())
         weeks = {w: ds for w, ds in self.weeks.items() if games["period"].isin(ds).any()}
         self.quarters = periods.quarter_scores(done["start"])
+        self.met = {}  # pair of teams -> their games, last season's and this one's, oldest first
+        for x in sorted(periods.season_scores(self.meta["season"] - 1)) + list(
+                done.sort_values("start")[["start", "away", "home", "away_real", "home_real"]].itertuples(index=False, name=None)):
+            self.met.setdefault(frozenset(map(int, x[1:3])), []).append(x)
         cards = []
         real_box = snap["nba_game_logs"]
         real_box = {g: d for g, d in real_box[real_box["season"] == self.meta["season"]].groupby("game_id")}
@@ -330,6 +334,8 @@ class Site:
         lines = players[players["MIN"] * players["chance"] >= 3].sort_values("MIN", ascending=False)
         out = {"board": ui.scoreboard_html(side(away), side(home), f"{score[0]} – {score[1]}", "forecast score", 1 - g["home_win"], colors),
                "text": text, "lead": f"The {TEAM_NAMES[lead]} should be better in {wins[lead]} of 9.", "cats": ui.versus_html(rows, colors),
+               "met": [[f"{d:%B} {d.day}, {d.year}", PRO_TEAMS[int(x)], int(sx), PRO_TEAMS[int(y)], int(sy)]
+                       for d, x, y, sx, sy in [m for m in self.met.get(frozenset((home, away)), []) if m[0] < g["start"]][:-5:-1]],
                "why": why, "injured": self.injured(g, players, real, status),
                "bets": {"parts": {k: [num(x) for x in v] for k, v in periods.expected(g["margin"], g["total"]).items()},
                         **{k: {i: num(p, 3) for i, p in v.items()} if isinstance(v, dict) else [num(p, 3) for p in v]

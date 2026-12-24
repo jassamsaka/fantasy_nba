@@ -102,6 +102,10 @@ opponent gives up, and team ratings from all scores so far. Effect sizes were me
 games are forecast only from what was known before them, and the page shows the resulting track record. Needs
 `nba_games.parquet`, `nba_game_logs.parquet` and `nba_players.parquet` from the daily collection.
 
+The Bets box of a game (Pages, `web/bets.js`) has total points, each team with its players, quarters, first half and winner.
+Quarters come from `fantasy/periods.py`. Extra weight for earlier meetings, a team's own home edge and its habits by quarter were
+tested on 2025-26 and 2026-27 and left out: none helped clearly in both seasons. The last meetings are shown instead.
+
 ## Trade lab (Pages `lab.html`, `fantasy/lab_page.py`)
 Build a hypothetical version of my roster: type part of a name or team and pick from the suggestions (accents ignored), press Remove on my own
 players (equal numbers in and out). The page shows expected categories per week (TO punted), each
