@@ -186,6 +186,7 @@ def parse_league(data) -> dict:
             "team_id": t["id"], "abbrev": t.get("abbrev"), "name": name,
             "owner": ", ".join(members.get(o, "") for o in t.get("owners", [])),
             "wins": rec.get("wins", 0), "losses": rec.get("losses", 0), "ties": rec.get("ties", 0),
+            "playoff_seed": t.get("playoffSeed") or 0,
         })
         for e in t.get("roster", {}).get("entries", []):
             rosters.append({"team_id": t["id"], "player_id": e["playerId"],
@@ -226,6 +227,7 @@ def parse_league(data) -> dict:
             "matchup_weeks": {int(k): v for k, v in
                                 settings.get("scheduleSettings", {}).get("matchupPeriods", {}).items()},
             "regular_matchups": settings.get("scheduleSettings", {}).get("matchupPeriodCount"),
+            "playoff_teams": settings.get("scheduleSettings", {}).get("playoffTeamCount"),
             "current_matchup_period": status.get("currentMatchupPeriod"),
             "current_matchup_days": live_days,
             "current_scoring_period": data.get("scoringPeriodId") or status.get("latestScoringPeriod"),

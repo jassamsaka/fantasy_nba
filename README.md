@@ -107,6 +107,16 @@ Same model as the fit view, generalised to n-for-n and computed in the browser f
 per-player weekly moments; only my team changes. The scenario lives in the URL hash
 (`lab.html#add=<ids>&drop=<ids>`), so it can be bookmarked.
 
+## Title odds (`fantasy/title_odds.py`, on the Season page)
+The season table ranks teams by their chance to become champion, not by their average place in the categories: winning five
+categories wins a playoff round, however far the other four are lost. The remaining weeks, the seeding (all categories won, as ESPN
+does it) and the bracket are played out 20,000 times with today's rosters; a tied round goes to the better seed (an assumption, the
+league has no tie rule). Also shown: the chance to win a round, and each category, against every team.
+- Replaying weeks 2-9 of 2026-27 gave the lasting drift of a team away from its forecast (`DRIFT`) and how categories move
+  together (`TOGETHER`). Even so, favourites four or more weeks ahead won less often than forecast (57% against 68%, 90 matchups).
+- Hurt players come back gradually, slower the longer they have been out (`OUT_RETURNS`). Only the title odds use this.
+- Single weeks are ranked by how many of the other teams a team's numbers would have beaten.
+
 ## Season so far (`fantasy/season.py`, `pages/3_Season.py`, Pages `season.html`)
 From ESPN's recorded weekly totals: every team's season totals ranked by category (FG%/FT% from total makes /
 attempts; in Streamlit one scrollable league table, ranked by any category,

@@ -9,6 +9,7 @@ from . import injuries, store
 from .demo import demo_league
 from .nba_players import team_stars
 from .outlook import SeasonOutlook
+from .title_odds import title_odds
 from .players import ordered_categories
 from .projection import Simulator
 
@@ -34,6 +35,11 @@ def simulator(day, version, demo, n_sims):
 @st.cache_resource(show_spinner="Playing out the rest of the season…", max_entries=2)
 def season_outlook(day, version):
     return SeasonOutlook(simulator(day, version, False, 1000))
+
+
+@st.cache_data(show_spinner="Playing out the season…", max_entries=3)
+def season_title_odds(day, version):
+    return title_odds(simulator(day, version, False, 1000), load(day, version))
 
 
 @st.cache_data(show_spinner=False, max_entries=3)

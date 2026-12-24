@@ -4,6 +4,7 @@ Counting categories are summed over the weeks; FG%/FT% are total makes / total a
 scores them. The live week is included in totals (every team has played the same days) but not in
 the win-loss record until it is over.
 """
+import numpy as np
 import pandas as pd
 
 from .config import CATEGORIES, STAT_NAMES
@@ -54,14 +55,18 @@ def week_table(snap: dict, week: int) -> pd.DataFrame:
 
 
 def rank_teams(t: pd.DataFrame, snap: dict) -> pd.DataFrame:
-    """Add team name, rank_{category} and avg_rank to per-team category values, best team first."""
+    """Add team name, rank_{category} and how many teams these numbers would beat (more categories won than lost;
+    a tie counts half), best team first."""
     cat_ids = snap["meta"]["category_ids"]
     t["team"] = t["team_id"].map(snap["teams"].set_index("team_id")["name"])
     for c in ordered_categories(cat_ids):
         lower = any(CATEGORIES[i].get("lower_is_better") for i in cat_ids if CATEGORIES[i]["name"] == c)
         t[f"rank_{c}"] = t[c].rank(ascending=lower, method="min", na_option="bottom").astype(int)
-    t["avg_rank"] = t[[f"rank_{c}" for c in ordered_categories(cat_ids)]].mean(axis=1)
-    return t.sort_values("avg_rank").reset_index(drop=True)
+    ranks = t[[f"rank_{c}" for c in ordered_categories(cat_ids)]].to_numpy()
+    margin = np.sign(ranks[None] - ranks[:, None]).sum(2)     # equal values share a rank
+    t["beats"] = (margin > 0).sum(1) + ((margin == 0).sum(1) - 1) / 2
+    t["margin"] = margin.sum(1)     # only decides the order of teams that beat equally many
+    return t.sort_values(["beats", "margin"], ascending=False).reset_index(drop=True)
 
 
 def completed_weeks(snap: dict) -> list[int]:

@@ -11,6 +11,8 @@ import numpy as np
 import pandas as pd
 
 from fantasy.outlook import SeasonOutlook
+from fantasy.season import rank_teams
+from fantasy.title_odds import bracket, returns, title_odds
 from fantasy import periods, store
 from fantasy.config import RAW_STATS
 from fantasy.demo import demo_league
@@ -135,6 +137,27 @@ def test_outlook(sim):
     assert model.outlook(me).weeks["p_win"].between(0, 1).all()
 
 
+def test_title_odds(snap):
+    assert bracket(8) == [0, 7, 3, 4, 1, 6, 2, 5]
+    assert returns("OUT", 0, 60) > returns("OUT", 20, 60) and returns("OUT", 0, 1) < returns("OUT", 0, 60) < 1
+    if snap["rosters"].empty or snap["matchups"].empty:
+        return
+    sim = Simulator(snap, n_sims=300)
+    odds = title_odds(sim, snap, n_sims=4000)
+    if odds is None:
+        return
+    t = odds.table
+    assert abs(t["title"].sum() - 1) < 1e-9 and abs(t["final"].sum() - 2) < 1e-9
+    assert abs(t["playoffs"].sum() - odds.playoff_teams) < 1e-9
+    assert (t["title"] <= t["final"]).all() and (t["final"] <= t["playoffs"]).all()
+    a, b = t.index[:2]
+    assert abs(odds.versus[a, b][0] + odds.versus[b, a][0] - 1) < 1e-6
+    # five categories by a hair beat four by a mile
+    two = pd.DataFrame({"team_id": t.index[:2], **{c: [2.0, 1.0] for c in ("PTS", "REB", "AST", "STL", "BLK")},
+                        **{c: [0.0, 99.0] for c in ("3PM", "FG%", "FT%")}, "TO": [99.0, 0.0]})
+    assert rank_teams(two, snap).iloc[0]["team_id"] == t.index[0]
+
+
 def main(root):
     test_lineup()
     test_home_view()
@@ -142,6 +165,7 @@ def main(root):
     snap = store.load_snapshot(root=root)
     test_stats_table(snap)
     test_forecast(snap, root)
+    test_title_odds(snap)
     snap = demo_league(snap)
     t0 = time.time()
     sim = Simulator(snap, n_sims=5000)
