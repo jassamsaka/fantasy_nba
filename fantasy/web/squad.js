@@ -65,28 +65,25 @@ function dayNote(W, day) {
   return day >= today ? 'Numbers appear the morning after the games. Times are your own.' : 'The lineup as it was saved that day; a later change can be missing.'
 }
 
+const SHOWN = ['FG%', 'FT%', '3PM', 'REB', 'AST', 'STL', 'BLK', 'TO', 'PTS'], NINE = [...SHOWN.filter(c => core.cats.includes(c)), ...core.cats.filter(c => !SHOWN.includes(c))]
 /** The nine categories: the week's, or a finished day's, added up from the starters. Nothing for a day still to come. */
 function score(week, sides, day) {
-  if (day === 'all') return core.cats.filter(c => week[c]).map(c => [c, ...week[c]])
+  if (day === 'all') return NINE.filter(c => week[c]).map(c => [c, ...week[c]])
   if (!sides.some(s => s.some(r => r.box))) return []
   const [x, y] = sides.map(s => add(s.filter(r => r.box && !bench(r.slot)).map(r => r.box)))
-  return core.cats.map(c => {
+  return NINE.map(c => {
     const k = COLS.find(col => col[0] === c.replace('%', ''))?.[1], pc = c.endsWith('%')
     const [a, b] = [x, y].map(v => !v || k == null ? null : pc ? v[k + 1] ? 100 * v[k] / v[k + 1] : null : v[k]), text = v => v == null ? '–' : pc ? v.toFixed(1) + '%' : v
     return [c, text(a), text(b), a == null || b == null || a === b ? null : (a > b) === (c !== 'TO') ? 'left' : 'right']
   })
 }
 
-/** The matchup in one table, like ESPN's app: the nine categories, then both teams face to face. `week`: the categories so far. */
+/** The matchup: the nine categories side by side, the winner's number in the team's colour. `week`: the categories so far. */
 export async function versus(el, mine, theirs, f, week) {
-  const W = await load(`squads/${f.week}`), day = f.day, sides = [mine, theirs].map(t => lineup(lines(W, t, day)))
-  const one = (r, right) => { if (!r) return '<div></div>'; const p = player(r.id), b = r.box, [first, ...rest] = p.name.split(' ')
-    return `<button type="button" class="${right ? 'r' : ''}" data-player="${r.id}">${face(r.id, p.nba)}<span><strong><b><i>${esc(first)}</i><i>${esc(first[0])}.</i> ${esc(rest.join(' '))}</b>${health(p.health)}<small>${p.nba}</small></strong><em>${b ? `${b[1]} pts, ${b[2]} reb, ${b[3]} ast` : r.line}</em></span></button>` }
-  const pairs = on => { const [a, b] = sides.map(s => s.filter(on)), slots = [...new Set([...a, ...b].map(r => r.gone ? -1 : r.slot))].sort((x, y) => ORDER(x < 0 ? 999 : x) - ORDER(y < 0 ? 999 : y))
-    return slots.map(g => { const [x, y] = [a, b].map(s => s.filter(r => (r.gone ? -1 : r.slot) === g)); return Array.from({ length: Math.max(x.length, y.length) }, (_, i) => `<div>${one(x[i])}<b>${g < 0 ? 'Left' : Q.slots[g]}</b>${one(y[i], true)}</div>`).join('') }).join('') }
-  const off = r => r.gone || bench(r.slot), open = $('details.bench', el)?.open
-  el.innerHTML = `<div class="face2">${score(week, sides, day).map(([c, a, b, lead]) => `<div class="c9"><b class="${lead === 'left' ? 'up' : ''}">${a}</b><span>${c}</span><b class="${lead === 'right' ? 'up' : ''}">${b}</b></div>`).join('')}${pairs(r => !off(r))}</div>
-    ${sides.some(s => s.some(off)) ? `<details class="bench"${open ? ' open' : ''}><summary>Bench</summary><div class="face2">${pairs(off)}</div></details>` : ''}${day === 'all' ? '' : `<p class="note">${dayNote(W, day)}</p>`}`
+  const W = await load(`squads/${f.week}`), rows = score(week, [mine, theirs].map(t => lines(W, t, f.day)), f.day)
+  const won = side => rows.filter(r => r[3] === side).length
+  el.innerHTML = `${rows.length ? `<div class="nine9">${rows.map(([c, a, b, lead]) => `<div><b class="${lead === 'left' ? 'mine' : ''}">${a}</b><span>${c}</span><b class="${lead === 'right' ? 'theirs' : ''}">${b}</b></div>`).join('')}</div>` : ''}${
+    f.day === 'all' ? '' : `<p class="note">${rows.length ? `${won('left')}–${won('right')} on this day. ` : ''}${dayNote(W, f.day)}</p>`}`
   el.prepend(when(W, f, false, () => versus(el, mine, theirs, f, week)))
 }
 
