@@ -1,11 +1,10 @@
 """The GitHub Pages site: seven static pages from `fantasy/web`, the shared look from `ui.py`, and the data of the day."""
-import json
 import re
 import shutil
 from html import escape
 from pathlib import Path
 
-from . import trade_board, ui, week_strip
+from . import leagues, store, trade_board, ui, week_strip
 from .site_data import Site
 
 WEB = Path(__file__).parent / "web"
@@ -27,16 +26,7 @@ def shared_css() -> str:
     return "\n".join([*lines, f".week-strip{{{week_strip.CSS}}}", f".tb{{{trade_board.CSS}}}"])
 
 
-def league_row(snap: dict) -> str:
-    """What `web/leagues.js` needs for this league's tab: its name, and each team with its place."""
-    places = {1: "1st", 2: "2nd", 3: "3rd"}
-    teams = {str(t.team_id): f"{t.name}, {places.get(int(t.playoff_seed), f'{int(t.playoff_seed)}th')}"
-             for t in snap["teams"].itertuples(index=False)}
-    data = {"name": snap["meta"].get("league_name") or "Fantasy NBA", "me": str(snap["meta"]["team_id"]), "teams": teams}
-    return json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
-
-
-def html(name: str, title: str, league: str, built: str, row: str) -> str:
+def html(name: str, title: str, league: str, built: str, row: str, here: str = "") -> str:
     links = "".join(f'<a href="{n}.html"{" aria-current=page" if n == name else ""}><svg viewBox="0 0 24 24" aria-hidden="true">{icon}</svg>{label}</a>'
                     for n, label, icon in PAGES)
     return f"""<!doctype html>
@@ -45,7 +35,7 @@ def html(name: str, title: str, league: str, built: str, row: str) -> str:
 <script>try{{const t=localStorage.getItem('theme');if(t=='light'||t=='dark')document.documentElement.dataset.theme=t}}catch(e){{}}</script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="{escape(FONTS)}"><link rel="stylesheet" href="site.css?v={built}">
 <script type="module" src="leagues.js?v={built}"></script></head>
-<body data-built="{built}" data-page="./{name}.js?v={built}"><script type="application/json" id="leagues-data">{row}</script><header><nav aria-label="Pages">{links}</nav><label class="f">My team<select id="my-team"></select></label>
+<body data-built="{built}" data-league="{here}" data-page="./{name}.js?v={built}"><script type="application/json" id="leagues-data">{row}</script><header><nav aria-label="Pages">{links}</nav><label class="f">My team<select id="my-team"></select></label>
 <button type="button" class="btn" id="theme">◐ Auto</button></header>
 <main><p class="off">Loading…</p><noscript>This page needs JavaScript.</noscript></main>
 <footer>Updated <span id="updated"></span>, once a day after the night’s games. Also here: <a href="league.html">League view</a>, <a href="lab.html">Trade lab</a> and <a href="umutcan.html">Umutcan’s view</a>.</footer></body></html>"""
@@ -72,9 +62,9 @@ def build(snap: dict, out: Path, n_sims: int = 5000):
     for module in (week_strip, trade_board):
         (out / f"{module.__name__.rpartition('.')[2]}.js").write_text(module.JS, encoding="utf-8")
     (out / "site.css").write_text(f"{shared_css()}\n{(WEB / 'site.css').read_text(encoding='utf-8')}", encoding="utf-8")
-    row = league_row(snap)
+    row = leagues.row(snap)
     for name, title, _ in PAGES:
-        (out / f"{name}.html").write_text(html(name, title, snap["meta"].get("league_name") or "Fantasy NBA", built, row), encoding="utf-8")
+        (out / f"{name}.html").write_text(html(name, title, snap["meta"].get("league_name") or "Fantasy NBA", built, row, store.DATA_DIR.name if store.DATA_DIR.parent == leagues.FOLDER else ""), encoding="utf-8")
     (out / "umutcan.html").write_text(umutcan_html(snap["meta"].get("league_name") or "Fantasy NBA", built), encoding="utf-8")
     shutil.copy(WEB / "umutcan.css", out / "umutcan.css")
     shutil.rmtree(out / "data", ignore_errors=True)

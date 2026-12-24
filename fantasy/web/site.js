@@ -12,7 +12,8 @@ const saved = { get: k => { try { return localStorage.getItem(k) } catch { retur
 export { saved }
 
 export const teams = new Map(core.teams.map(([id, name, star, nba]) => [id, { id, name, star, nba }]))
-export const state = { me: teams.has(+saved.get('team')) ? +saved.get('team') : core.me }
+const TEAM = document.body.dataset.league ? `team-${document.body.dataset.league}` : 'team' // each league remembers its own
+export const state = { me: teams.has(+saved.get(TEAM)) ? +saved.get(TEAM) : core.me }
 export const teamName = t => teams.get(+t)?.name ?? 'Free agent'
 export const PLAIN = { PTS: 'Points', REB: 'Rebounds', AST: 'Assists', STL: 'Steals', BLK: 'Blocks', '3PM': 'Threes made', 'FG%': 'Field goal %', 'FT%': 'Free throw %', TO: 'Turnovers' }
 export const player = id => { const p = core.players[id] ?? ['Unknown player', 'FA', 0, 'Healthy', '']; return { id, name: p[0], nba: p[1], owner: p[2], health: p[3], injury: p[4] } }
@@ -123,7 +124,7 @@ export async function page(draw) {
 }
 const mine = $('#my-team')
 mine.innerHTML = [...teams.values()].map(t => `<option value="${t.id}"${t.id === state.me ? ' selected' : ''}>${esc(t.name)}</option>`).join('')
-mine.onchange = () => { state.me = +mine.value; saved.set('team', state.me); redraw() }
+mine.onchange = () => { state.me = +mine.value; saved.set(TEAM, state.me); redraw() }
 $('#updated').textContent = core.updated
 const theme = $('#theme'), MODES = ['auto', 'light', 'dark'], WORDS = { auto: '◐ Auto', light: '☀ Light', dark: '☾ Dark' }
 const paint = m => { if (m === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = m; theme.textContent = WORDS[m]; theme.ariaLabel = `Colours: ${m}. Tap to change` }
