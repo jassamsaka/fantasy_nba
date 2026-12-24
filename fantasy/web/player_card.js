@@ -1,5 +1,6 @@
 // One player's window over any page: this season's averages and every game, like a player's page in ESPN's app.
-import { $, core, load, player, photo, color, tag, esc, tabbed, onTabs } from './site.js'
+import { core, load, player, photo, color, tag, esc, tabbed, onTabs } from './site.js'
+import { sheet, hero } from './sheet.js'
 
 export const text = (c, v, view) => v == null ? '–' : c.endsWith('%') ? v.toFixed(1) + '%' : view === 'game' ? v.toFixed(1) : Math.round(v)
 export const VIEWS = [['game', 'Per game'], ['week', 'Per week'], ['total', 'Season total']]
@@ -39,32 +40,16 @@ function weekly(D, id) {
     `<tr><th scope="row"><div>Week ${w}<span><small>${D.open.includes(+w) ? 'so far' : core.weeks[w].join(' to ')}</small></span></div></th>${r ? `<td>${r[2]}</td><td>${Math.round(r[3])}</td>${core.cats.map((c, i) => `<td>${text(c, r[4 + i], 'week')}</td>`).join('')}` : `<td>0</td>${'<td>–</td>'.repeat(core.cats.length + 1)}`}</tr>`).join('')}</tbody></table></div>`
 }
 
-let box, asked = 0, opener, leaving
-/** Opens the player's window. The cross, Escape, a tap outside and the browser's back button close it; the page behind stays as it was. */
+let show, asked = 0
+/** Opens the player's window. */
 export async function openPlayer(id) {
-  if (!box) {
-    box = document.createElement('dialog')
-    box.className = 'sheet'
-    document.body.append(box)
-    box.onclick = e => { if (e.target === box) box.close() }
-    box.onclose = () => { document.documentElement.style.overflow = ''; if (history.state?.sheet) { leaving = new Promise(r => { addEventListener('popstate', r, { once: true }); setTimeout(r, 1000) }); history.back() } opener?.focus({ preventScroll: true }) }
-    addEventListener('popstate', () => { if (box.open) box.close() })
-  }
-  const turn = ++asked, from = document.activeElement
-  const [D, games] = await Promise.all([load('players').catch(() => null), load(`player/${id}`).catch(() => []), leaving]) // `leaving`: the last window has left the browser's history
+  show ??= sheet()
+  const turn = ++asked
+  const [D, games] = await Promise.all([load('players').catch(() => null), load(`player/${id}`).catch(() => [])])
   if (turn !== asked) return // another player was tapped meanwhile
   const p = player(id), row = D?.game.find(r => r[0] === id), news = D?.news[id]
   const panes = { log: ['Game log', games.length ? log(games) : '<p>No games this season.</p>'],
     ...(games.length ? { avg: ['Averages', averages(games)] } : {}), ...(games.length && D ? { weeks: ['Fantasy weeks', weekly(D, id)] } : {}) }
-  box.setAttribute('aria-label', p.name)
-  box.innerHTML = `<div class="hero" style="--c:${color(p.nba)}"><img src="${photo(id, 350)}" alt=""><div><h2>${esc(p.name)}</h2><p>${tag(p)}</p>${row?.[1] ? `<p>Number ${row[1]} in the NBA</p>` : ''}</div><button type="button" class="x" aria-label="Close">✕</button></div>
-    <div class="body">${row ? `<div class="nine">${core.cats.map((c, i) => `<div><b>${text(c, row[4 + i], 'game')}</b><span>${c}</span></div>`).join('')}</div>` : ''}${news ? `<p class="note">${esc(news)}</p>` : ''}${tabbed(panes, 'log', 'Numbers')}</div>`
-  $('.x', box).onclick = () => box.close()
-  onTabs(() => {}, box)
-  if (box.open) return
-  opener = from
-  history.pushState({ sheet: true }, '')
-  document.documentElement.style.overflow = 'hidden'
-  box.showModal()
-  box.scrollTop = 0
+  onTabs(() => {}, await show(p.name, `${hero(color(p.nba), photo(id, 350), esc(p.name), [tag(p), ...(row?.[1] ? [`Number ${row[1]} in the NBA`] : [])])}
+    <div class="body">${row ? `<div class="nine">${core.cats.map((c, i) => `<div><b>${text(c, row[4 + i], 'game')}</b><span>${c}</span></div>`).join('')}</div>` : ''}${news ? `<p class="note">${esc(news)}</p>` : ''}${tabbed(panes, 'log', 'Numbers')}</div>`))
 }

@@ -22,7 +22,7 @@ const amount = (c, v) => c.endsWith('%') ? (100 * v).toFixed(1) + '%' : v.toFixe
 /** Teams at a glance: every team's players added up over the season, or the league table of a week, with the trade counted in. */
 function teamsView(x, e) {
   const me = state.me, n = teams.size, live = season.live && season.weeks[season.live], w = league.week
-  const third = p => p <= n / 3 ? 'hi' : p > n * 2 / 3 ? 'lo' : '', row = (t, sub, c) => { const team = teams.get(t); return { star: team.star, nba: team.nba, name: team.name, me: t === me, sub, c } }
+  const third = p => p <= n / 3 ? 'hi' : p > n * 2 / 3 ? 'lo' : '', row = (t, sub, c) => { const team = teams.get(t); return { star: team.star, team: t, nba: team.nba, name: team.name, me: t === me, sub, c } }
   $('#squad-pick').innerHTML = select('Show', [['season', 'This season'], ...(live ? [['live', `Week ${season.live}, so far`]] : []), ...D.weeks.map(k => { const [a, b] = x.week(k).map(s => nth(s[me].place))
     return [k, `Week ${k}${k > D.regular ? ', playoffs' : ''}: ${a === b ? a : `${a} → ${b}`}`] })], w, 'league-week')
   $('#league-week').onchange = ev => { league.week = ev.target.value; teamsView(x, e) }

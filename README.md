@@ -81,6 +81,12 @@ z-scores per category.
   won per week. Gains shrink in categories the team already wins. On the site one player can come in for up to three, and the
   open places go to the best free players (`web/fit_model.js`).
 
+## Player and team windows (Pages, `web/player_card.js`, `web/squad.js`)
+A tap on a player or a fantasy team on any page opens a window over it. A player: every game this season, averages and fantasy weeks
+(`data/player/<id>.json`). A team: its players by day, week, last 7/15/30 days, this season and last season (`data/squads.json`,
+`data/squads/<week>.json`). Matchup shows both teams with the same code. Past lineups come from that day's snapshot, so a change made
+after the daily collection is missing and starters' totals can differ from ESPN's score.
+
 ## Players (`pages/4_Players.py`, `fantasy/nba_players.py`)
 Every NBA player who has played this season (about 500) in the nine categories: per game, one fantasy week's
 totals, or season totals. Ranked over all categories, sortable, with a search that suggests names as you type and filters for NBA team and fantasy team / free agents. The daily

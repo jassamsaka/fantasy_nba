@@ -14,7 +14,7 @@ import requests
 
 from . import injuries, past_week, periods, store, ui
 from .absence import Absences
-from .config import CATEGORIES, DEFAULT_CATEGORY_WEIGHTS, PRO_TEAMS, RAW_STATS, TEAM_NAMES
+from .config import BENCH_SLOTS, CATEGORIES, DEFAULT_CATEGORY_WEIGHTS, PRO_TEAMS, RAW_STATS, SLOT_NAMES, TEAM_NAMES
 from .fit import FitModel
 from .forecast import SPREAD, record, results, season_forecast
 from .home_view import advice, board_rows, headline, needed, plain, situation
@@ -50,6 +50,9 @@ def show(cat, v) -> str:
     return "–" if v is None or pd.isna(v) else f"{v:.1%}" if cat.endswith("%") else f"{v:,.0f}"
 
 
+BOX = ["MIN", "PTS", "REB", "AST", "STL", "BLK", "3PM", "FGM", "FGA", "FTM", "FTA", "TO"]  # a box score, as the pages read it
+
+
 class Site:
     def __init__(self, snap: dict, out: Path, n_sims: int = 5000):
         self.snap, self.out, self.meta = snap, out, snap["meta"]
@@ -72,6 +75,22 @@ class Site:
         self.has_list = listed is not None
         x = injuries.add_health(self.info.reset_index(), listed).set_index("player_id")
         self.health = x[["health", "injury", "news"]]
+        logs = snap.get("nba_game_logs", snap["game_logs"])
+        self.logs = logs[logs["season"] == self.meta["season"]]
+        # who met whom, and the score: only known for leagues with the NBA's own schedule and box scores
+        self.sides, self.points = {}, {}
+        if {"nba_games", "nba_game_logs"} <= set(snap):
+            self.sides = {g: (h, a) for g, h, a in snap["nba_games"][["game_id", "home", "away"]].itertuples(index=False)}
+            self.points = self.logs.groupby(["game_id", "team"])["PTS"].sum().to_dict()
+
+    def box_line(self, r: dict) -> list:
+        """One player's game: opponent, at home, own score, their score, then the raw numbers in BOX's order."""
+        home, away = self.sides.get(r.get("game_id"), (None, None))
+        about = ["", 0, None, None]
+        if home is not None and r.get("team") in (home, away):
+            own, other = r["team"], away if r["team"] == home else home
+            about = [PRO_TEAMS[other], int(own == home), *(num(self.points.get((r["game_id"], t)), 0) for t in (own, other))]
+        return [*about, *(int(r[c]) for c in BOX)]
 
     def write(self, name: str, data):
         path = self.out / f"{name}.json"
@@ -187,9 +206,7 @@ class Site:
     # ------------------------------------------------------------ players
 
     def players(self):
-        season = self.meta["season"]
-        logs = self.snap.get("nba_game_logs", self.snap["game_logs"])
-        logs = logs[logs["season"] == season]
+        season, logs = self.meta["season"], self.logs
 
         def view(df, totals, min_games=1):
             t = stats_table(df, self.cats, totals=totals, min_games=min_games)
@@ -202,21 +219,63 @@ class Site:
                                "open": [w for w in weeks if max(self.weeks[w]) > last], "min_games": MIN_GAMES,
                                "news": {int(p): n for p, n in self.health["news"].items() if n}})
         when = self.snap["pro_schedule"].groupby("scoring_period")["date"].first()
-        # who met whom, and the score: only known for leagues with the NBA's own schedule and box scores
-        sides, points = {}, {}
-        if {"nba_games", "nba_game_logs"} <= set(self.snap):
-            sides = {g: (h, a) for g, h, a in self.snap["nba_games"][["game_id", "home", "away"]].itertuples(index=False)}
-            points = logs.groupby(["game_id", "team"])["PTS"].sum().to_dict()
 
         def game(r):
-            day, (home, away) = when[r["scoring_period"]], sides.get(r.get("game_id"), (None, None))
-            line = [f"{day:%B}", f"{day:%a} {day.day}", "", 0, None, None]
-            if r.get("team") in (home, away) and home is not None:
-                own, other = r["team"], away if r["team"] == home else home
-                line = [*line[:2], PRO_TEAMS[other], int(own == home), *(num(points.get((r["game_id"], t)), 0) for t in (own, other))]
-            return [*line, *(int(r[c]) for c in ["MIN", "PTS", "REB", "AST", "STL", "BLK", "3PM", "FGM", "FGA", "FTM", "FTA", "TO"])]
+            day = when[r["scoring_period"]]
+            return [f"{day:%B}", f"{day:%a} {day.day}", *self.box_line(r)]
         for p, g in logs[logs["MIN"] > 0].sort_values("scoring_period", ascending=False).groupby("player_id"):
             self.write(f"player/{int(p)}", [game(r) for r in g.to_dict("records")])
+
+    # ------------------------------------------------------------ fantasy teams
+
+    def squads(self):
+        """What a team's window and the Matchup page show: today's lineups with the numbers of the last days and two seasons,
+        and one file per week with who was on each team on each day and what he did."""
+        today, dates = self.meta.get("current_scoring_period") or 0, self.sim.dates
+        roster = self.snap["rosters"]
+        end = max(int(self.logs["scoring_period"].max()) if len(self.logs) else 0, today - 1)  # the last day with results
+
+        def totals(p, kind):
+            r = self.info.loc[p]
+            gp = r.get(f"{kind}_gp")
+            return [int(gp), *(int(round(gp * r[f"{kind}_{c}"])) for c in BOX)] if gp and gp > 0 else None
+        spans = {}
+        for n in (7, 15, 30):
+            g = self.logs[self.logs["scoring_period"].between(end - n + 1, end) & (self.logs["MIN"] > 0)].groupby("player_id")
+            spans[n] = {p: [int(k), *map(int, row)] for p, k, row in zip(g.size().index, g.size(), g[BOX].sum().to_numpy())}
+        ids = [int(p) for p in roster["player_id"] if p in self.info.index]
+        lineup = {t: [[int(p), int(s)] for p, s in zip(r["player_id"], r["lineup_slot"])] for t, r in roster.groupby("team_id")}
+        self.write("squads", {"today": today, "slots": SLOT_NAMES, "bench": sorted(BENCH_SLOTS), "teams": lineup, "numbers": {
+            p: {**{n: spans[n].get(p) for n in spans}, "season": totals(p, "season"), "prev": totals(p, "prev")} for p in ids}})
+
+        games = self.snap.get("nba_games")
+        if games is not None:
+            start = games["start"].dt.tz_localize("America/New_York", ambiguous=True, nonexistent="shift_forward")
+            meets = [(int(d), PRO_TEAMS[a], PRO_TEAMS[b], home, int(at.timestamp())) for d, h, v, at in zip(games["period"], games["home"], games["away"], start)
+                     for a, b, home in ((h, v, 1), (v, h, 0))]
+        else:
+            s = self.snap["pro_schedule"]
+            meets = [(int(d), a, b, None, None) for d, a, b in zip(s["scoring_period"], s["pro_team"], s["opponent"])]
+        by_day = dict(tuple(self.logs[self.logs["MIN"] > 0].groupby("scoring_period")))
+        for week, days in self.weeks.items():
+            past = tuple(d for d in days if d < today)
+            daily = past_week.daily_lineups(past, self.meta["season"], self.snap["day"]) if past else {}
+            who = {d: {} for d in past}
+            for d, players in daily.items():
+                for p, (team, slot) in players.items():
+                    who[d].setdefault(int(team), []).append([int(p), int(slot)])
+            did = {}
+            for d in days:
+                owned = daily.get(d) or self.owner
+                for r in by_day[d].to_dict("records") if d in by_day else ():
+                    if r["player_id"] in owned:
+                        did.setdefault(int(r["player_id"]), {})[d] = self.box_line(r)
+            plan = {}
+            for d, team, other, home, at in meets:
+                if d in days:
+                    plan.setdefault(team, {})[d] = [other, home, at]
+            self.write(f"squads/{week}", {"days": [[d, f"{dates[d]:%a}", dates[d].day, f"{dates[d]:%b}"] for d in sorted(days)],
+                                          "rosters": who, "games": did, "plan": plan})
 
     @staticmethod
     def category(row, cat, digits=1):
@@ -523,7 +582,7 @@ class Site:
         # the slow part runs next to the rest, one task per team on every processor
         with ProcessPoolExecutor(max_workers=os.cpu_count(), initializer=start_worker, initargs=(self.snap,)) as pool:
             ideas = {t: [pool.submit(trade_ideas, t, hurt) for hurt in (False, True)] for t in self.teams} if self.outlook.weeks else {}
-            for step in (self.core, self.matchups, self.players, self.betting, self.season, self.impact, self.playoffs):
+            for step in (self.core, self.matchups, self.squads, self.players, self.betting, self.season, self.impact, self.playoffs):
                 step()
             self.trades({t: [f.result() for f in both] for t, both in ideas.items()})
 

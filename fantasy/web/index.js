@@ -1,19 +1,26 @@
-import { $, core, main, state, load, page, esc } from './site.js'
+import { $, core, main, state, load, page, esc, teamName, tabbed, onTabs } from './site.js'
+import { squad, versus } from './squad.js'
 import strip from './week_strip.js'
 
 const asked = +new URLSearchParams(location.search).get('week')
-let week = core.weeks[asked] ? asked : core.now
+const f = { week: core.weeks[asked] ? asked : core.now, day: 'all', range: 'week', sort: '' }
+let pane = 'both'
 
 await page(async () => {
   const tiles = (await load('matchup/weeks'))[state.me]
   main.innerHTML = '<div class="week-strip"><div class="strip" role="group" aria-label="Weeks"></div></div><div id="week"></div>'
   const open = async () => {
-    strip({ data: { weeks: tiles, chosen: week }, parentElement: main, setTriggerValue: (_, w) => { week = w; history.replaceState(null, '', w === core.now ? '?' : `?week=${w}`); open() } })
-    const at = week, d = await load(`matchup/${state.me}-${week}`).catch(() => null)
-    if (at !== week) return
-    if (!d) { $('#week').innerHTML = `<h1>Week ${week}</h1><p>The opponent isn’t known yet. It depends on who reaches this round of the playoffs.</p>`; return }
-    $('#week').innerHTML = `${d.board}<h1>${esc(d.title)}</h1><p>${esc(d.text)}</p>
-      ${d.side.length ? `<div class="wide"><div>${d.cats}</div><div class="say">${d.side.map(([a, b]) => `<p><b>${esc(a)}</b>${esc(b)}</p>`).join('')}</div></div>` : d.cats}`
+    strip({ data: { weeks: tiles, chosen: f.week }, parentElement: main, setTriggerValue: (_, w) => { f.week = w; f.day = 'all'; history.replaceState(null, '', w === core.now ? '?' : `?week=${w}`); open() } })
+    const at = f.week, d = await load(`matchup/${state.me}-${at}`).catch(() => null)
+    if (at !== f.week) return
+    if (!d) { $('#week').innerHTML = `<h1>Week ${at}</h1><p>The opponent isn’t known yet. It depends on who reaches this round of the playoffs.</p>`; return }
+    // my team on the left, theirs on the right, the matchup between them, as in ESPN's app
+    $('#week').innerHTML = `${d.board}<div class="duel">${tabbed({ me: [teamName(state.me), '<div></div>'], both: ['Matchup', `<h1>${esc(d.title)}</h1><p>${esc(d.text)}</p>
+      ${d.side.length ? `<div class="wide"><div>${d.cats}</div><div class="say">${d.side.map(([a, b]) => `<p><b>${esc(a)}</b>${esc(b)}</p>`).join('')}</div></div>` : d.cats}<h2>Players</h2><div id="players"></div>`], opp: [teamName(d.opp), '<div></div>'] }, pane, 'Matchup and teams')}</div>`
+    const draw = v => { pane = v; return v === 'both' ? versus($('#players'), state.me, d.opp, f) : squad($(`[data-pane=${v}]>div`), v === 'me' ? state.me : d.opp, f) }
+    const to = onTabs(draw)
+    document.querySelectorAll('.sb .who').forEach((el, i) => { el.onclick = () => to(i ? 'opp' : 'me') })
+    await draw(pane)
   }
   await open()
 })
