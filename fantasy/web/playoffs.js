@@ -1,6 +1,7 @@
-import { $, core, main, load, page, state, player, teamOptions, tag, inMenu, esc, select, table, list, signed } from './site.js'
+import { $, core, main, load, page, state, player, teamOptions, tag, inMenu, esc, select, table, tabbed, onTabs, list, signed } from './site.js'
 
 const D = await load('playoffs').catch(() => null), keep = { games: {}, nba: {} }, f = { team: null, hurt: [0, 0, 0] }
+let pane = 'games'
 const STATS = ['PTS', 'REB', 'AST', 'STL', 'BLK', '3PM', 'TO'], BOOST = { PTS: .38, AST: .38, TO: .36, '3PM': .17 }
 const sum = a => a.reduce((s, v) => s + v, 0), clip = (v, a, b) => Math.min(Math.max(v, a), b)
 
@@ -93,9 +94,14 @@ await page(async () => {
   const first = D.players.map(player).filter(p => p.owner === state.me).sort((a, b) => (D.rank[a.id] ?? 1e6) - (D.rank[b.id] ?? 1e6))[0]
   f.nba = D.minutes[first?.nba] ? first.nba : Object.keys(D.minutes)[0]; f.hurt = [0, 0, 0]
   const mine = teamOptions()
+  const panes = {
+    games: ['Players', `<div class="ctl small">${select('Team', [mine[0], ['all', 'All players'], ['fa', 'Free agents'], ...mine.slice(1)], f.team, 'team')}</div><div id="rounds"></div><div id="games"></div><p class="note" id="count"></p>`],
+    nba: ['NBA teams', '<div id="teams"></div>'],
+    hurt: ['If a player gets hurt', '<div class="ctl small" id="hurt"></div><p id="say"></p><div id="mates"></div><p class="note" id="mates-note"></p>'],
+  }
   main.innerHTML = `<h1>Playoffs</h1><p>How many games each player has in <b>${esc(core.league)}</b>’s playoffs, ${D.from} to ${D.to}.</p>
-    <div class="ctl">${select('Team', [mine[0], ['all', 'All players'], ['fa', 'Free agents'], ...mine.slice(1)], f.team, 'team')}</div><div id="rounds"></div><div id="games"></div><p class="note" id="count"></p>
-    <h2>NBA teams</h2><div id="teams"></div><h2>If a player gets hurt</h2><div class="ctl" id="hurt"></div><p id="say"></p><div id="mates"></div><p class="note" id="mates-note"></p>`
+    ${tabbed(panes, pane, 'Parts of this page')}`
+  onTabs(v => { pane = v })
   $('#team').onchange = e => { f.team = e.target.value; games() }
   games()
   table($('#teams'), { keep: keep.nba, words: WORDS, first: 'NBA team', cols: cols(), label: 'NBA teams’ games in each playoff week', rows: Object.keys(D.games).map(t => ({ logo: t, name: core.nba[t][0], sub: t, c: cells(D.games[t]) })) })

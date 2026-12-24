@@ -22,7 +22,7 @@ export const photo = (id, w = 130) => `${IMG}/headshots/nba/players/full/${id}.p
 export const logo = (t, s = 96) => `${IMG}/teamlogos/nba/500/${{ UTA: 'utah', NOP: 'no' }[t] ?? t.toLowerCase()}.png&w=${s}&h=${s}`
 export const color = t => core.nba[t]?.[1] ?? '#33415f'
 export const face = (id, nba) => `<span class="face" style="--c:${color(nba)}">${id ? `<img src="${photo(id)}" alt="" loading="lazy">` : ''}</span>`
-const SHORT = { 'Day to day': 'DTD', Out: 'OUT', 'Out for season': 'OUT, season' } // as short as in ESPN's app
+const SHORT = { Probable: 'PROB', Questionable: 'QUES', Doubtful: 'DOUBT', 'Day to day': 'DTD', Suspended: 'SUSP', Out: 'OUT', 'Out for season': 'OUT, season' } // as short as in ESPN's app
 export const short = h => SHORT[h] ?? h
 /** The same in a menu, where only text fits. */
 export const inMenu = p => p.name + (p.health === 'Healthy' ? '' : ` (${short(p.health)})`)
