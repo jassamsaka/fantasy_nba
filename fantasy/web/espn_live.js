@@ -16,7 +16,7 @@ export const parse = text => {
 export async function read(league, season) {
   const views = ['mTeam', 'mSettings', 'mMatchup', 'mStandings', 'mStatus'].map(v => `view=${v}`).join('&')
   const r = await fetch(`${URL_}${season}/segments/0/leagues/${league}?${views}`).catch(() => { throw new Error('ESPN didn’t answer. Check your connection and try again.') })
-  if (r.status === 401 || r.status === 403) throw new Error('This league is private, so ESPN doesn’t show it here. Its manager can make it viewable to the public in ESPN’s league settings.')
+  if (r.status === 401 || r.status === 403) throw new Error('This league is private, so ESPN doesn’t show it here. Its manager can make it viewable to public in ESPN’s League Settings.')
   if (r.status === 404) throw new Error(`ESPN has no basketball league with number ${league} this season. Check the link.`)
   if (!r.ok) throw new Error('ESPN has a problem right now. Try again later.')
   const d = await r.json(), s = d.settings

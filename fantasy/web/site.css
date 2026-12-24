@@ -159,6 +159,7 @@ button.pc{border:0;padding:0;font:inherit;text-align:left;width:100%;cursor:poin
 .leagues .x{width:1.75rem;border:1px dashed var(--line);border-left:0;border-radius:0 .625rem .625rem 0;background:none;color:var(--soft);font-size:1.125rem;cursor:pointer}.leagues .x:hover{color:var(--ink)}
 .leagues .tab a[aria-current]{box-shadow:none}.leagues .tab a[aria-current]+.x{border:1px solid var(--pick);border-left:0}
 .add-league input{font:600 1rem var(--st-font);color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:.5rem;padding:.5rem .75rem;min-height:2.75rem;width:100%;box-sizing:border-box}.add-league select{min-height:2.75rem}
+.add-league .tip{margin:.75rem 0 0;padding:.625rem .75rem;border-left:3px solid var(--pick);border-radius:.375rem;background:color-mix(in srgb,var(--pick) 10%,transparent);font-size:.8125rem;line-height:1.45}
 .connect .nine9 strong{text-align:center;font-size:.9375rem}.connect h2{font-size:1.125rem;margin:1.25rem 0 .25rem}
 .places{list-style:none;margin:0;padding:0}.places li{display:grid;grid-template-columns:2rem 1fr auto;padding:.4375rem .5rem;border-top:1px solid var(--line);font-size:.875rem}.places .me{font-weight:700;background:color-mix(in srgb,var(--pick) 15%,transparent)}
 @media (max-width:760px){.leagues .x{width:2.75rem}}

@@ -42,6 +42,7 @@ function askEspn() {
   box.innerHTML = `<form><h2 id="add-title">Add an ESPN league</h2>
     <label class="f">League link or number<input id="link" autocomplete="off" placeholder="fantasy.espn.com/basketball/league?leagueId=…"></label>
     <p class="note" role="status">Open your league on ESPN and copy its address.</p>
+    <p class="tip"><b>Private league?</b> It can’t be added until it is public. The league manager opens League Settings on ESPN, then Basic Settings, and sets <b>Make League Viewable to Public</b> to Yes. Then add it here.</p>
     <div class="row"><button type="button" class="btn" data-no>Cancel</button><button class="btn order">Find league</button></div></form>`
   const say = t => { $('.note').textContent = t }
   $('[data-no]').onclick = () => box.close()
