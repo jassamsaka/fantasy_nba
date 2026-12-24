@@ -644,7 +644,9 @@ def add_drops(team: int, week: int, hurt: set[int], n_sims: int) -> dict:
         date = real.sim.dates[day]
         rows.append([f"{date:%a} {date.day}", add, drop, sum(d < until for d in real.games(add, day)), int(add in waivers),
                      {c: b - a for c, a, b in zip(real.names, pct[k], pct[k + 1]) if abs(b - a) >= 2}])
-    return {"now": round(100 * steps[0][0]), "then": round(100 * steps[-1][0]), "limit": WEEKLY_ADDS, "left": left,
+    score = live_matchup(real.sim, snap, team) if live and any(sum(t.values()) for t in so_far) else None
+    behind = None if score is None else score["cats"].loc[score["cats"]["leader"] == "opp", "category"].tolist()
+    return {"behind": behind, "now": round(100 * steps[0][0]), "then": round(100 * steps[-1][0]), "limit": WEEKLY_ADDS, "left": left,
             "cats": {c: [a, b] for c, a, b in zip(real.names, pct[0], pct[-1])}, "moves": rows,
             "theirs": {r["category"]: [r["W"], r["L"], r["T"]] for r in category_record(week_results(snap, opp), real.names).to_dict("records")}}
 

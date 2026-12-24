@@ -54,6 +54,9 @@ def recommend(sim: Simulator, team_id: int, opp_id: int, periods: list[int],
     return out, drop_id
 
 
+LOST = 0.15  # below this chance a category is given up: no move is made for it
+
+
 class WeekPlan:
     """Which add/drops to make on which day of one matchup, on top of what both teams already have.
 
@@ -153,9 +156,10 @@ class WeekPlan:
 
         def score(total):
             week, each = self.chances(total)
-            return week + 0.02 * each.sum()  # equal weeks: the one that helps in more categories
+            return week + 0.02 * each[open_].sum()  # equal weeks: the one that helps in more categories still in play
         lineup = {d: self.starters(t, d) for d, t in self.rosters([]).items()}
         total = sum((self.by_day(p, d) for d, ps in lineup.items() for p in ps), np.zeros((self.sim.n_sims, len(RAW_STATS))))
+        open_ = self.chances(total)[1] >= LOST
         now = score(total)
         for _ in range(count):
             teams, best = self.rosters(moves), None

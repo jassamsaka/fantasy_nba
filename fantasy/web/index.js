@@ -11,15 +11,16 @@ const chances = cats => { const all = Object.entries(cats).filter(([, v]) => v[3
 /** The add/drops left this week, day by day: who comes, who goes and what it helps. */
 function plan(m, opp) {
   const cats = Object.entries(m.cats), list = x => x.map(c => c[0]).join(', '), past = Object.entries(m.theirs)
-  const strong = cats.filter(([, p]) => p[1] >= 60), weak = cats.filter(([, p]) => p[1] <= 25)
+  const lost = c => m.cats[c][1] < 15, safe = c => m.cats[c][1] > 85  // chance with the plan; recommend.py gives up below the same 15
   const good = past.filter(([, r]) => r[0] >= 2 * r[1] && r[0]), bad = past.filter(([, r]) => r[1] >= 2 * r[0] && r[1])
   const name = id => `<button type="button" class="name" data-player="${id}">${esc(player(id).name)}</button>`
-  const facts = [['You can win', strong], ['Hard to win', weak], [`${opp} usually wins`, good], [`${opp} usually loses`, bad]].filter(x => x[1].length)
+  const why = m.behind ? (m.behind.length ? `So far you trail in <b>${m.behind.join(', ')}</b>.` : 'So far you trail in nothing.') : `Based on how ${esc(opp)} and you played in past weeks.`
+  const facts = [['Fight for', cats.filter(([c]) => !lost(c) && !safe(c))], ['Almost won', cats.filter(([c]) => safe(c))], ['Let go, too far behind', cats.filter(([c]) => lost(c))], [`${opp} usually wins`, good], [`${opp} usually loses`, bad]].filter(x => x[1].length)
   return `<section class="adds"><h3>Add/drop plan <b>${m.now}%${m.moves.length ? ` → ${m.then}%` : ''}</b></h3>
-    <p class="note">${m.moves.length ? `Your chance to win the week if you use ${m.moves.length} of your ${m.left} add/drops like this.${m.moves.length < m.left ? ' More moves add nothing clear, so keep the rest for injuries.' : ''}` : m.left ? 'No free agent clearly raises your chance this week.' : `All ${m.limit} add/drops of this week are used.`}</p>
-    ${m.moves.map(([day, add, drop, games, waivers, by]) => { const p = player(add), top = Object.entries(by).sort((a, b) => b[1] - a[1])
-      return `<div><b>${day}</b>${face(add, p.nba)}<div><strong>${name(add)}</strong> <small>${health(p.health)}${p.nba}, ${games} ${games === 1 ? 'game' : 'games'}${waivers ? ', on waivers' : ''}</small><small>Drop ${name(drop)}</small></div>
-        <div class="up">${top.filter(x => x[1] > 0).slice(0, 3).map(x => `<span>${x[0]}</span>`).join('')}</div></div>` }).join('')}
+    <p class="note">${why} ${m.moves.length ? `The plan changes every day with the results. You have ${m.left} of ${m.limit} add/drops left.` : m.left ? 'No free agent clearly raises your chance this week.' : `All ${m.limit} add/drops of this week are used.`}</p>
+    ${m.moves.map(([day, add, drop, games, waivers, by], i) => { const p = player(add), top = Object.entries(by).sort((a, b) => b[1] - a[1])
+      return `${i === 0 ? '<h4>Next move</h4>' : i === 1 ? '<h4>Then, if nothing changes</h4>' : ''}<div class="${i ? '' : 'next'}"><b>${day}</b>${face(add, p.nba)}<div><strong>${name(add)}</strong> <small>${health(p.health)}${p.nba}, ${games} ${games === 1 ? 'game' : 'games'}${waivers ? ', on waivers' : ''}</small><small>Drop ${name(drop)}</small></div>
+        <div class="up">${top.filter(x => x[1] > 0 && !lost(x[0])).slice(0, 3).map(x => `<span>${x[0]}</span>`).join('')}</div></div>` }).join('')}
     ${facts.length ? `<dl>${facts.map(([t, c]) => `<dt>${esc(t)}</dt><dd>${list(c)}</dd>`).join('')}</dl>` : ''}</section>`
 }
 
