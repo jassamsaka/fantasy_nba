@@ -1,9 +1,10 @@
-import { $, core, main, load, page, state, teams, teamName, teamOptions, player, photo, color, face, health, esc, select, list, pct, table } from './site.js'
+import { $, core, main, load, page, state, teams, teamName, teamOptions, player, photo, color, face, health, esc, select, list, pct, table, signed } from './site.js'
 import board from './trade_board.js'
 import { model } from './trade_model.js'
 import { openPlayer } from './player_card.js'
+import { weights, total, heads, tone } from './contributions.js'
 
-const D = await load('trades'), averages = (await load('players')).game, M = D.weeks.length ? model(D) : null
+const D = await load('trades'), impact = new Map(Object.values((await load('impact')).players).flat().map(r => [r[0], r])), M = D.weeks.length ? model(D) : null
 const f = { fair: 50, sort: 'me', size: { 1: true, 2: true }, both: true, hurt: false, from: '', partner: null, give: [], get: [] }
 const SORTS = { me: r => r[3], mutual: r => Math.min(r[3], r[4]), fair: r => r[5] }
 const points = v => { const n = Math.round(v * 100); return [n > 0 ? '+' + n : String(n), n > 0 ? 'up' : n < 0 ? 'down' : ''] }
@@ -33,13 +34,21 @@ function effect() {
 
   const old = D.roster[me], gone = old.filter(p => !(p in x.adds) && D.players[p])
   const line = (id, left) => {
-    const p = player(id), r = averages.find(g => g[0] === id), adds = x.adds[id], fresh = !old.includes(id)
-    const cell = (v, text) => [left ? null : v ?? null, text]
-    return { id, nba: p.nba, name: p.name, player: true, cls: left ? 'gone' : fresh ? 'me' : '', sub: `${health(p.health)}${p.nba}${left ? ', leaves' : fresh ? ', <b class="up">new</b>' : ''}`,
-      c: { adds: cell(adds, left ? '–' : points(adds)[0] + '%'), games: cell(D.players[id].games, D.players[id].games), ...Object.fromEntries(D.show.map(c => { const v = r?.[4 + core.cats.indexOf(c)]; return [c, cell(v, v == null ? '–' : v.toFixed(1) + (c.endsWith('%') ? '%' : ''))] })) } }
+    const p = player(id), [, , , , z = [], raw = []] = impact.get(id) ?? [], adds = x.adds[id], fresh = !old.includes(id), t = z.length ? total(z, weights) : null
+    // who leaves stays at the bottom, whatever the table is sorted by
+    const cell = (v, ...rest) => [left ? null : v ?? null, ...rest]
+    const label = left ? `Keep ${p.name}` : fresh ? `Leave ${p.name} out of the trade` : `Take ${p.name} out of your team`
+    const act = fresh && !get.includes(id) || left && !give.includes(id) ? '' : `<button type="button" class="act" data-swap="${id}" title="${esc(label)}" aria-label="${esc(label)}">${left ? '↺' : '×'}</button>`
+    return { id, act, nba: p.nba, name: p.name, player: true, cls: left ? 'gone' : fresh ? 'me' : '', sub: `${health(p.health)}${p.nba}${left ? ', leaves' : fresh ? ', <b class="up">new</b>' : ''}`,
+      c: { adds: cell(adds, left ? '–' : points(adds)[0] + '%'), total: cell(t, signed(t), '', tone(t, 1)),
+        ...Object.fromEntries(core.cats.map((c, i) => [c, cell(z[i], signed(z[i]), raw[i] == null ? '' : c.endsWith('%') ? (100 * raw[i]).toFixed(1) + '%' : raw[i].toFixed(1), tone(z[i], .5))])) } }
   }
-  $('#squad-title').textContent = on ? 'Your team after the trade' : 'Your team now'
-  table($('#squad'), { keep, menu: false, label: 'Your roster', cols: [['adds', 'Adds'], ['games', 'Games'], ...D.show.map(c => [c, c])], rows: [...Object.keys(x.adds).map(id => line(+id)), ...gone.map(id => line(id, true))] })
+  // once someone comes in, the trade is with that team
+  $('#squad-add').innerHTML = `<label class="f">Add a player<select id="add"><option value="">${get.length ? `From ${esc(teamName(partner))}` : 'From any team'}</option>${(get.length ? [partner] : [...teams.keys()].filter(t => t !== me)).map(t =>
+    `<optgroup label="${esc(teamName(t))}">${cards(t).filter(p => !get.includes(p.id)).map(p => `<option value="${p.id}">${esc(p.name)}${p.health ? ` (${esc(p.health)})` : ''}</option>`).join('')}</optgroup>`).join('')}</select></label>`
+  $('#add').onchange = e => { const id = +e.target.value; f.partner = [...teams.keys()].find(t => D.roster[t].includes(id)); f.get = [...f.get, id]; $('#partner').value = f.partner; draw() }
+  $('#squad-title').textContent = on ? 'Player contributions after the trade' : 'Player contributions'
+  table($('#squad'), { keep, menu: false, label: 'Player contributions', cols: [['adds', 'Win chance'], ...heads(weights)], rows: [...Object.keys(x.adds).map(id => line(+id)), ...gone.map(id => line(id, true))] })
 }
 
 function draw() {
@@ -115,7 +124,10 @@ function offers() {
   if (rest.length) show($('#near'), mix(rest, 6), team, ''); else $('#near').innerHTML = ''
 }
 
-main.addEventListener('click', e => { const b = e.target.closest('[data-player]'); if (b) openPlayer(+b.dataset.player) })
+main.addEventListener('click', e => {
+  const swap = e.target.closest('[data-swap]')
+  if (swap) { const id = +swap.dataset.swap, side = D.roster[state.me].includes(id) ? 'give' : 'get'; f[side] = f[side].includes(id) ? f[side].filter(x => x !== id) : [...f[side], id]; draw(); return }
+  const b = e.target.closest('[data-player]'); if (b) openPlayer(+b.dataset.player) })
 await page(async () => {
   if (!M) { main.innerHTML = '<h1>Trades</h1><p>The last week of the season has started, so a trade can’t change anything anymore.</p>'; return }
   if (f.partner === state.me || !f.partner) f.partner = [...teams.keys()].find(t => t !== state.me)
@@ -123,7 +135,7 @@ await page(async () => {
   const others = teamOptions().slice(1)
   main.innerHTML = `<h1 id="build">Trades</h1><div class="ctl">${select('Trade with', others, f.partner, 'partner')}</div>
     <div class="wide even"><div><div class="tb" id="board"></div><p class="note">Games: what each player has left from week ${D.weeks[0]} to the end of the playoffs (${D.end}). Tap a photo to see the player’s numbers.</p></div><section><h2 style="margin-top:0">What changes</h2><div id="effect"></div></section></div>
-    <h2 id="squad-title"></h2><p class="note">Adds: how much your chance to win a week would drop if this player’s spot stayed empty. Games: left until ${D.end}. The rest are season averages per game. Tap a heading to sort.</p><div id="squad"></div>
+    <h2 id="squad-title"></h2><p class="note">Tap × to take a player out, then add someone else. Blue helps, orange hurts. 0 is an average top-200 player, and turnovers are flipped so a high number means few. Small numbers: the average per game. Win chance: how much your chance to win a week would drop if this player’s spot stayed empty. Tap a heading to sort.</p><div class="ctl small" id="squad-add"></div><div id="squad"></div>
     <h2>Good for your team</h2><p class="note">Each trade is tried in every week you have left, against your real opponents. The percentages show how much more or less often you’d win a week, and each category.</p><div class="ctl">${select('Sort by', [['me', 'Best for me'], ['mutual', 'Most mutual'], ['fair', 'Fairest']], f.sort, 'sort')}${select('Trade partner', [['', 'All teams'], ...others], '', 'from')}
     <label class="f">Minimum fairness <span id="fv">${f.fair}</span><input type="range" id="fair" min="0" max="100" step="5" value="${f.fair}"></label>
     ${[[1, '1-for-1'], [2, '2-for-2']].map(([n, l]) => `<label class="c"><input type="checkbox" data-n="${n}"${f.size[n] ? ' checked' : ''}>${l}</label>`).join('')}

@@ -92,3 +92,8 @@ footer{max-width:76rem;margin:0 auto;padding:1rem;color:var(--soft);font-size:.8
 .fit table{width:100%;font-size:.8125rem}.fit th:first-child{text-align:left}.fit td{padding:.3125rem .5rem;white-space:nowrap}
 .name{all:unset;cursor:pointer}.name:hover{text-decoration:underline;text-decoration-color:#ff8a3d}.name:focus-visible{outline:2px solid #ff8a3d}
 .lt .gone>*>*{opacity:.45}
+.lt .who>div:has(.act){grid-template-columns:1.125rem 1.75rem minmax(7rem,1fr) 1.75rem}
+.act{width:1.75rem;height:1.75rem;border:0;border-radius:50%;background:color-mix(in srgb,currentColor 12%,transparent);color:inherit;font:700 1rem/1 var(--st-font);cursor:pointer;padding:0}
+.act:hover{background:#ff8a3d;color:#1a0d03}.act:focus-visible{outline:2px solid #ff8a3d}
+.lt .gone>.who>*{opacity:1}.lt .gone>.who>div>:not(.act){opacity:.45}
+#squad .lt{max-height:none}
