@@ -1,5 +1,5 @@
 // The Bets box of one NBA game: tap an option to see its forecast. Lines can be moved to match a bookmaker's.
-import { $, core, esc, player, health, pills, onPills, table, pct } from './site.js'
+import { $, core, esc, player, tag, pills, onPills, table, pct } from './site.js'
 
 const phi = z => { // normal distribution, Abramowitz and Stegun 26.2.17
   const t = 1 / (1 + .2316419 * Math.abs(z)), d = .3989422804 * Math.exp(-z * z / 2)
@@ -61,7 +61,7 @@ export function bets(el, g, d, { odds, over, CATS }) {
     $('#bet-list', el).innerHTML = of('game', home) + '<div id="bet-players"></div><p class="note">The big number is the forecast if he plays. The small one is what he reaches in at least 7 of 10 games, with its chance.</p>'
     table($('#bet-players', el), { keep, menu: false, label: 'Forecast by player', cols: stats, rows: d.players.filter(r => r[1] === t && r[2] >= 40 && r[3] >= 18).map(r => {
       const p = player(r[0]), done = d.real?.find(x => x[0] === r[0])
-      return { id: r[0], nba: t, name: p.name, sub: d.real ? done ? '' : 'Did not play' : health(p.health) + `${r[2]}% to play`, c: Object.fromEntries(stats.map(([s]) => {
+      return { id: r[0], nba: t, name: p.name, sub: tag(d.real ? { ...p, health: 'Healthy' } : p, t) + (d.real && !done ? ', did not play' : ''), c: Object.fromEntries(stats.map(([s]) => {
         const i = 4 + CATS.indexOf(s), m = r[i]; let k = 0
         while (over(s, m, k) >= .7) k++ // over(k) is the chance of k + 1 or more
         return [s, [m, m.toFixed(1), done ? `real ${done[i]}` : k ? `${k}+ ${pct(over(s, m, k - 1))}` : '', done && k ? done[i] >= k ? 'hi' : 'lo' : '']]

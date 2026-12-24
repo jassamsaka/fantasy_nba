@@ -22,7 +22,13 @@ export const photo = (id, w = 130) => `${IMG}/headshots/nba/players/full/${id}.p
 export const logo = (t, s = 96) => `${IMG}/teamlogos/nba/500/${{ UTA: 'utah', NOP: 'no' }[t] ?? t.toLowerCase()}.png&w=${s}&h=${s}`
 export const color = t => core.nba[t]?.[1] ?? '#33415f'
 export const face = (id, nba) => `<span class="face" style="--c:${color(nba)}">${id ? `<img src="${photo(id)}" alt="" loading="lazy">` : ''}</span>`
-export const health = h => h === 'Healthy' || !core.health[h] ? '' : `<span class="hp" style="background:${core.health[h][0]};color:${core.health[h][1]}">${h}</span> `
+const SHORT = { 'Day to day': 'DTD', Out: 'OUT', 'Out for season': 'OUT, season' } // as short as in ESPN's app
+export const short = h => SHORT[h] ?? h
+/** The same in a menu, where only text fits. */
+export const inMenu = p => p.name + (p.health === 'Healthy' ? '' : ` (${short(p.health)})`)
+export const health = h => h === 'Healthy' || !core.health[h] ? '' : `<span class="hp" style="background:${core.health[h][0]};color:${core.health[h][1]}" title="${h}">${short(h)}</span> `
+/** The line under a player's name on every page: health, NBA team, fantasy team. */
+export const tag = (p, nba = p.nba) => `${health(p.health)}${nba}, <span class="own">${esc(teamName(p.owner))}</span>`
 export const signed = (v, d = 1, unit = '') => v == null ? '–' : (n => (n < 0 ? '' : '+') + n.toFixed(d) + unit)(+v.toFixed(d) + 0 || 0)
 export const pct = v => Math.round(100 * v) + '%'
 export const list = w => w.length < 2 ? w.join('') : w.slice(0, -1).join(', ') + ' and ' + w.at(-1)

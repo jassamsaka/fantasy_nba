@@ -1,4 +1,4 @@
-import { $, core, main, load, page, state, teams, teamName, teamOptions, player, esc, select, table, signed, list, pct } from './site.js'
+import { $, core, main, load, page, state, teams, teamName, teamOptions, player, select, table, signed, list, pct } from './site.js'
 import { fitModel } from './fit_model.js'
 import { weights, saveWeights, even, total, heads, tone, who, contributions } from './contributions.js'
 
@@ -27,7 +27,7 @@ function fit() {
   const pool = f.from === 'all' ? Object.keys(D.players).filter(t => t !== String(team)).flatMap(t => D.players[t].map(r => r[0])) : D.players[f.from].map(r => r[0])
   const rows = pool.filter(id => F.players[id]).map(id => {
     const z = M.swap(out, [id, ...others(id)]), t = total(z, w), x = who(id), owner = player(id).owner
-    return { ...x, me: owner === state.me, sub: x.sub + (f.from === 'all' ? ', ' + esc(owner ? teamName(owner) : 'free agent') : ''),
+    return { ...x, me: owner === state.me,
       c: { total: [t, signed(t, 2), 'wins a week', tone(t, .05)], ...Object.fromEntries(core.cats.map((c, i) => [c, [z[i], signed(100 * z[i], 0, '%'), '', tone(z[i], .02)]])) } }
   })
   table($('#fit'), { keep: keep.fit, label: 'If they played for another team', cols: heads(w, 'Overall'), rows, limit: 40 })

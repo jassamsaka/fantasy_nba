@@ -1,4 +1,4 @@
-import { $, core, main, load, page, state, teams, teamName, teamOptions, player, photo, color, face, health, esc, select, list, pct, table, signed, pills, onPills, tabbed, onTabs } from './site.js'
+import { $, core, main, load, page, state, teams, teamName, teamOptions, player, photo, color, face, tag, short, inMenu, esc, select, list, pct, table, signed, pills, onPills, tabbed, onTabs } from './site.js'
 import board from './trade_board.js'
 import { model } from './trade_model.js'
 import { openPlayer } from './player_card.js'
@@ -10,7 +10,7 @@ const f = { fair: 50, sort: 'me', size: { 1: true, 2: true, 3: true }, both: tru
 const SORTS = { me: r => r[3], mutual: r => Math.min(r[3], r[4]), fair: r => r[5] }
 const points = v => { const n = Math.round(v * 100); return [n > 0 ? '+' + n : String(n), n > 0 ? 'up' : n < 0 ? 'down' : ''] }
 const cards = t => [...D.roster[t]].sort((a, b) => D.players[b].val - D.players[a].val).map(id => { const p = player(id), x = D.players[id]
-  return { id, name: p.name, color: color(p.nba), photo: photo(id), line: x.line, health: p.health === 'Healthy' ? '' : p.health, games: x.games } })
+  return { id, name: p.name, color: color(p.nba), photo: photo(id), line: `${p.nba}, ${x.line}`, health: p.health === 'Healthy' ? '' : short(p.health), tone: core.health[p.health], games: x.games } })
 
 const PLAYERS_NOTE = 'Tap × to take a player out, then add someone else. Blue helps, orange hurts. 0 is an average top-200 player, and turnovers are flipped so a high number means few. Small numbers: the average per game. Win chance: how much your chance to win a week would drop if this player’s spot stayed empty. Tap a heading to sort.'
 const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')
@@ -79,7 +79,7 @@ function effect() {
     const cell = (v, ...rest) => [left ? null : v ?? null, ...rest]
     const label = left ? `Keep ${p.name}` : fresh ? `Leave ${p.name} out of the trade` : `Take ${p.name} out of your team`
     const act = fresh && !get.includes(id) || left && !give.includes(id) ? '' : `<button type="button" class="act" data-swap="${id}" title="${esc(label)}" aria-label="${esc(label)}">${left ? '↺' : '×'}</button>`
-    return { id, act, nba: p.nba, name: p.name, player: true, cls: left ? 'gone' : fresh ? 'me' : '', sub: `${health(p.health)}${p.nba}${left ? ', leaves' : fresh ? ', <b class="up">new</b>' : ''}`,
+    return { id, act, nba: p.nba, name: p.name, player: true, cls: left ? 'gone' : fresh ? 'me' : '', sub: `${tag(p)}${left ? ', leaves' : fresh ? ', <b class="up">new</b>' : ''}`,
       c: { adds: cell(adds, left ? '–' : points(adds)[0] + '%'), total: cell(t, signed(t), '', tone(t, 1)),
         ...Object.fromEntries(core.cats.map((c, i) => [c, cell(z[i], signed(z[i]), raw[i] == null ? '' : c.endsWith('%') ? (100 * raw[i]).toFixed(1) + '%' : raw[i].toFixed(1), tone(z[i], .5))])) } }
   }
@@ -113,10 +113,10 @@ function summary(partner, give, get, team = state.me) {
     e.moves.filter(m => m[0] === team).map(([, what, id]) => `<p><span>${what === 'drops' ? 'Drops' : 'Picks up'} ${esc(player(id).name)} to keep the roster size.</span></p>`).join('')}</div>`
 }
 
-const people = (ids, owner) => `<div>${ids.map(id => `<button type="button" class="p" data-player="${id}" title="See ${esc(player(id).name)}’s numbers">${face(id, player(id).nba)}<span>${esc(player(id).name)}<small>${player(id).nba}${owner ? ', ' + esc(teamName(owner)) : ''}</small></span></button>`).join('')}</div>`
+const people = ids => `<div>${ids.map(id => `<button type="button" class="p" data-player="${id}" title="See ${esc(player(id).name)}’s numbers">${face(id, player(id).nba)}<span>${esc(player(id).name)}<small>${tag(player(id))}</small></span></button>`).join('')}</div>`
 /** Suggested trades as cards; my own can be loaded into the board. */
 function show(el, found, team, none) {
-  el.innerHTML = found.length || !none ? found.map((r, i) => { const [t, k] = points(r[3]); return `<div class="box"><div class="sg fx"><div class="swp">${people(r[1])}<b>⇄</b>${people(r[2], r[0])}</div><div class="foot"><b class="${k}">${t}% win chance</b><span>Other team ${points(r[4])[0]}%, fairness ${r[5].toFixed(0)}</span></div>${summary(r[0], r[1], r[2], team)}</div>${
+  el.innerHTML = found.length || !none ? found.map((r, i) => { const [t, k] = points(r[3]); return `<div class="box"><div class="sg fx"><div class="swp">${people(r[1])}<b>⇄</b>${people(r[2])}</div><div class="foot"><b class="${k}">${t}% win chance</b><span>Other team ${points(r[4])[0]}%, fairness ${r[5].toFixed(0)}</span></div>${summary(r[0], r[1], r[2], team)}</div>${
     team === state.me ? `<button type="button" class="btn" data-i="${i}">Try it</button>` : ''}</div>` }).join('') : `<p class="off" style="grid-column:1/-1">${none}</p>`
   el.onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; const r = found[b.dataset.i]; f.partner = r[0]; f.give = [...r[1]]; f.get = [...r[2]]; $('#partner').value = f.partner; draw(); openPane('trade'); $('#build').scrollIntoView({ behavior: 'smooth' }) }
 }
@@ -134,7 +134,7 @@ const back = { team: null, send: [0, 0, 0], fair: 50, more: false, found: null, 
 async function returns() {
   const run = ++back.run, { team, send } = back, give = send.filter(Boolean), el = $('#back'), say = $('#back-say')
   const squad = [...D.roster[team]].filter(p => D.players[p]).sort((a, b) => D.players[b].val - D.players[a].val)
-  $('#send').innerHTML = send.map((h, i) => select(`Send ${i + 1}`, [[0, i ? 'Nobody' : 'Pick a player'], ...squad.filter(p => p === h || !send.includes(p)).map(p => [p, player(p).name])], h, 'send' + i)).join('')
+  $('#send').innerHTML = send.map((h, i) => select(`Send ${i + 1}`, [[0, i ? 'Nobody' : 'Pick a player'], ...squad.filter(p => p === h || !send.includes(p)).map(p => [p, inMenu(player(p))])], h, 'send' + i)).join('')
   send.forEach((_, i) => { $('#send' + i).onchange = e => { back.send[i] = +e.target.value; returns() } })
   el.innerHTML = ''; back.found = null; $('#back-more').hidden = true; $('#near-say').textContent = $('#near').innerHTML = ''
   if (!give.length) { say.textContent = 'Pick one to three players to send.'; return }
