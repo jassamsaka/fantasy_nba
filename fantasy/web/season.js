@@ -1,7 +1,9 @@
 import { $, core, main, load, page, state, teams, teamName, teamOptions, esc, select, pills, onPills, table } from './site.js'
 
-const D = await load('season'), keep = {}, f = { span: 'season', week: D.now, cat: core.cats[0] }
+const D = await load('season'), keep = {}, keepV = { high: false }, f = { span: 'season', week: D.now, cat: core.cats[0] }
 const nth = n => n + (n % 100 >= 10 && n % 100 <= 20 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th')
+const pct = p => p > 0 && p < .005 ? '<1%' : p < 1 && p > .995 ? '>99%' : Math.round(p * 100) + '%'
+const ODDS = [['title', 'Title', 'champion'], ['final', 'Final', 'reach it'], ['playoffs', 'Playoffs', `top ${D.playoff_teams}`], ['round', 'Round', 'win one']]
 const weeks = Object.keys(D.weeks).map(Number)
 
 function league() {
@@ -9,11 +11,24 @@ function league() {
   const tone = p => p <= n / 3 ? 'hi' : p > n * 2 / 3 ? 'lo' : ''
   $('#pick-week').hidden = !W
   $('#back').disabled = f.week <= weeks[0]; $('#next').disabled = f.week >= weeks.at(-1); $('#week').value = f.week
-  table($('#league'), { keep, first: 'Team', label: 'League table', words: ['Best first', 'Worst first'], cols: [['all', 'Overall'], ...core.cats.map(c => [c, c])],
-    rows: rows.map(([t, avg, place, ...v]) => { const x = teams.get(t); return { id: x.star, nba: x.nba, name: x.name, me: t === state.me, sub: esc(W ? W.sub[t] ?? '' : D.record[t]),
-      c: { all: [-avg, avg.toFixed(1), '', tone(place)], ...Object.fromEntries(core.cats.map((c, i) => [c, [-v[i][1], v[i][0], nth(v[i][1]), tone(v[i][1])]])) } } }) })
-  $('#about').innerHTML = (W ? W.coming ? `<b>Forecast</b> for week ${f.week}, from today’s rosters and the games on the schedule. ` : `Week ${f.week} totals. ` : 'Season totals. ') +
-    'Overall is the average place over the nine categories. Blue is the top third of the league, orange the bottom third.' + (D.live && (!W || D.live === f.week) ? ` Week ${D.live} is still being played.` : '')
+  const odds = !W && D.odds, first = odds ? ODDS : [['all', 'Beats', `of ${n - 1} teams`]]
+  const rank = k => t => 1 + Object.values(odds).filter(o => o[k] > odds[t][k]).length, places = odds && ODDS.map((_, k) => rank(k))
+  const lead = (t, beats, place) => !odds ? { all: [beats, String(beats), '', tone(place)] }
+    : Object.fromEntries(ODDS.map(([key], k) => [key, odds[t] ? [odds[t][k], pct(odds[t][k]), '', tone(places[k](t))] : [null, '–', '', '']]))
+  table($('#league'), { keep, first: 'Team', label: 'League table', words: ['Best first', 'Worst first'], cols: [...first, ...core.cats.map(c => [c, c])],
+    rows: rows.map(([t, beats, place, ...v]) => { const x = teams.get(t); return { id: x.star, nba: x.nba, name: x.name, me: t === state.me, sub: esc(W ? W.sub[t] ?? '' : D.record[t]),
+      c: { ...lead(t, beats, place), ...Object.fromEntries(core.cats.map((c, i) => [c, [-v[i][1], v[i][0], nth(v[i][1]), tone(v[i][1])]])) } } }) })
+  $('#about').innerHTML = (W ? W.coming ? `<b>Forecast</b> for week ${f.week}, from today’s rosters and the games on the schedule. ` : `Week ${f.week} totals. ` : odds ? '<b>Title</b> is the chance to become champion: the rest of the season, the seeding and the playoff bracket played out 20,000 times with today’s rosters. ' +
+      'A round goes to whoever wins more of the nine categories; seeds go by all categories won. <b>Round</b> is the chance to win one playoff round against the teams likely to be there. The categories are season totals. ' : 'Season totals. ') +
+    (odds ? '' : '<b>Beats</b> is how many of the other teams these numbers would beat, by winning more categories than they lose; a tie counts half. ') + 'Blue is the top third of the league, orange the bottom third.' + (D.live && (!W || D.live === f.week) ? ` Week ${D.live} is still being played.` : '')
+}
+
+function versus(t) {
+  const tone = p => p >= .6 ? 'hi' : p <= .4 ? 'lo' : ''
+  table($('#versus'), { keep: keepV, first: 'Opponent', label: 'Chances in a playoff round', words: ['Easiest first', 'Hardest first'],
+    cols: [['win', 'Win', 'the round'], ...core.cats.map(c => [c, c])], rows: (D.versus[t] ?? []).map(([o, win, v]) => { const x = teams.get(o)
+      return { id: x.star, nba: x.nba, name: x.name, me: o === state.me, sub: `${pct(D.odds[o][0])} to win the title`,
+        c: { win: [win, pct(win), '', tone(win)], ...Object.fromEntries(core.cats.map((c, i) => [c, [v[i], pct(v[i]), '', tone(v[i])]])) } } }) })
 }
 
 function trend() {
@@ -30,6 +45,7 @@ await page(async () => {
     <span id="pick-week" class="ctl" style="margin:0;align-items:center;gap:.375rem"><button type="button" class="btn icon" id="back" aria-label="Previous week">‹</button><select id="week" aria-label="Week">${weeks.map(w =>
       `<option value="${w}">Week ${w}${{ [D.now - 1]: ', last week', [D.now]: ', this week', [D.now + 1]: ', next week' }[w] ?? ''}</option>`).join('')}</select><button type="button" class="btn icon" id="next" aria-label="Next week">›</button></span></div>
     <div id="league"></div><p class="note" id="about"></p>
+    ${D.odds ? `<div class="head"><h2>In a playoff round</h2>${select('Team', teamOptions(), state.me, 'versus-team')}</div><p class="note">The chance to win a two-week playoff round against each team, and each category in it. Five categories are enough.</p><div id="versus"></div>` : ''}
     <div class="head"><h2>Categories</h2>${select('Team', teamOptions(), state.me, 'cat-team')}</div><p class="note">Weeks won, lost and tied in each category, strongest first. The corner shows the place in the league.</p><div id="cats"></div>
     <div class="head"><h2>Weeks</h2>${select('Team', teamOptions(), state.me, 'week-team')}</div><p class="note">Blue categories are the ones this team won.</p><div id="weeks"></div>
     <details><summary>My weekly totals against the league</summary><div class="ctl">${pills(core.cats.map(c => [c, c]), f.cat, 'tc', 'Category')}</div><div id="trend"></div></details>`
@@ -39,5 +55,6 @@ await page(async () => {
   const cats = t => { $('#cats').innerHTML = D.teams[t].cats }, wk = t => { $('#weeks').innerHTML = D.teams[t].weeks }
   $('#cat-team').onchange = e => cats(e.target.value); $('#week-team').onchange = e => wk(e.target.value)
   onPills($('#tc'), v => { f.cat = v; trend() })
+  if (D.odds) { $('#versus-team').onchange = e => versus(e.target.value); versus(state.me) }
   league(); cats(state.me); wk(state.me); trend()
 })

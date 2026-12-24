@@ -25,6 +25,7 @@ from .players import DISPLAY_ORDER, free_agent_contributions, ordered_categories
 from .playoffs import playoff_weeks, span, team_games
 from .projection import Simulator, compare, next_matchup_period, opponent_of
 from .season import category_record, rank_teams, season_table, week_results, week_table, weekly_scores
+from .title_odds import title_odds
 from .trades import DTD_AVAILABILITY, OUT_AVAILABILITY, STATS, candidates, perceived_values
 
 MIN_GAMES = 5       # games before a player gets a per-game rank
@@ -39,6 +40,10 @@ def num(v, digits=2):
 def nth(n) -> str:
     n = int(n)
     return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def chance(p) -> str:
+    return "<1%" if 0 < p < 0.005 else ">99%" if 0.995 < p < 1 else f"{p:.0%}"
 
 
 def show(cat, v) -> str:
@@ -345,10 +350,11 @@ class Site:
             return
         info = self.snap["teams"].set_index("team_id")
         by_team = {t: week_results(self.snap, t) for t in self.teams}
+        odds = title_odds(self.quick, self.snap, gone=self.health.index[self.health["health"] == "Out for season"])
 
         def rows(t):
-            place = t["avg_rank"].rank(method="min").astype(int)
-            return [[int(r["team_id"]), num(r["avg_rank"], 1), int(place[i]),
+            place = t["beats"].rank(method="min", ascending=False).astype(int)
+            return [[int(r["team_id"]), num(r["beats"], 1), int(place[i]),
                      *[[show(c, r[c]), int(r[f"rank_{c}"])] for c in self.cats]] for i, r in t.iterrows()]
         played = sorted(int(w) for w in weekly_scores(self.snap)["matchup_period"].unique())
         weeks = {}
@@ -364,7 +370,6 @@ class Site:
             sub = {t: f"v {self.teams[self.outlook.opponent[w, t]]}" if self.outlook.opponent.get((w, t)) in self.teams
                    else "opponent not known yet" for t in self.teams}
             weeks[w] = {"rows": rows(rank_teams(self.outlook.forecast(w), self.snap)), "sub": sub, "coming": True}
-        table["place"] = table["avg_rank"].rank(method="min").astype(int)
         by_name = {v: k for k, v in self.teams.items()}
         teams = {}
         for t, res in by_team.items():
@@ -381,7 +386,7 @@ class Site:
             teams[t] = {
                 "profile": "" if star is None else ui.profile_html(star, self.teams[t], nba, "Won, lost and tied so far this season.", [
                     ("Weeks", f"{won}–{lost}" + (f"–{tied}" if tied else "")),
-                    ("Categories", f"{rec['W'].sum()}–{rec['L'].sum()}–{rec['T'].sum()}"), ("Overall place", nth(mine["place"]))]),
+                    ("Categories", f"{rec['W'].sum()}–{rec['L'].sum()}–{rec['T'].sum()}"), *([("Title chance", chance(odds.table.at[t, "title"]))] if odds and t in odds.table.index else [])]),
                 "cats": ui.category_cards_html([
                     {"name": c, "place": nth(mine[f"rank_{c}"]), "color": shade(c),
                      "record": f"{rec.at[c, 'W']}–{rec.at[c, 'L']}" + (f"–{rec.at[c, 'T']}" if rec.at[c, "T"] else ""),
@@ -395,6 +400,11 @@ class Site:
                      "cats": [(c, r[f"res_{c}"], f"{plain(c)}: {show(c, r[f'me_{c}'])} to {show(c, r[f'opp_{c}'])}") for c in self.cats]}
                     for _, r in res.iloc[::-1].iterrows()])}
         self.write("season", {
+            "odds": None if odds is None else {int(t): [num(r[k], 4) for k in ("title", "final", "playoffs", "round")]
+                                               for t, r in odds.table.iterrows()},
+            "versus": None if odds is None else {int(t): [[int(o), num(odds.versus[t, o][0], 3), [num(odds.versus[t, o][1][c], 3) for c in self.cats]]
+                                                 for o in odds.table.index if o != t] for t in odds.table.index},
+            "playoff_teams": odds and odds.playoff_teams,
             "season": rows(table), "weeks": weeks, "now": played[-1], "teams": teams,
             "record": {int(t): "–".join(str(int(info.at[t, k])) for k in ("wins", "losses", "ties")) for t in self.teams},
             "live": next((int(w) for r in by_team.values() for w in r.loc[~r["final"], "matchup_period"]), None)})

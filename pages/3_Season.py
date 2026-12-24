@@ -4,13 +4,15 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from fantasy import store, ui
-from fantasy.app_data import DATA_ROOT, load, season_outlook, snapshot_version, team_faces
+from fantasy.app_data import DATA_ROOT, load, season_outlook, season_title_odds, snapshot_version, team_faces
 from fantasy.home_view import plain
 from fantasy.players import ordered_categories
+from fantasy.site_data import chance
 from fantasy.season import category_record, rank_teams, season_table, week_results, week_table, weekly_scores
 
 ME, OTHER = "#3b82f6", "#8a8984"
-OVERALL = "Overall"
+TITLE, BEATS = "Title", "Beats"
+ODDS = {"Title": "title", "Final": "final", "Playoffs": "playoffs", "Round": "round"}
 
 ui.page("Season", "Season")
 
@@ -43,7 +45,7 @@ with st.popover("Change team", icon=":material/tune:"):
 
 cats = ordered_categories(snap["meta"]["category_ids"])
 table = season_table(snap)
-table["place"] = table["avg_rank"].rank(method="min").astype(int)
+odds = season_title_odds(day, version)
 results = week_results(snap, me_id)
 record = category_record(results, cats).set_index("category")
 done = results[results["final"]]
@@ -64,12 +66,14 @@ if star["star"] is not None:
     st.html(ui.profile_html(star["star"], teams[me_id], star["team"], "Won, lost and tied so far this season.", [
         ("Weeks", f"{won}–{lost}" + (f"–{tied}" if tied else "")),
         ("Categories", f"{record['W'].sum()}–{record['L'].sum()}–{record['T'].sum()}"),
-        ("Overall place", nth(mine["place"]))]))
+        *([("Title chance", chance(odds.table.at[me_id, "title"]))] if odds and me_id in odds.table.index else [])]))
 
 # -------------------------------------------------------------- league table
 st.title("League table")
 bar = st.container(horizontal=True, vertical_alignment="bottom", gap="medium")
-by = bar.pills("Rank teams by", [OVERALL, *cats], default=OVERALL) or OVERALL
+span = st.session_state.get("league_span") or "Season"
+lead = list(ODDS) if span == "Season" and odds else [BEATS]
+by = bar.pills("Rank teams by", [*lead, *cats], default=lead[0], key=f"rank-{lead[0]}") or lead[0]
 best_first = ui.order_button(bar, "season", "Best first", "Worst first")
 
 played = sorted(int(w) for w in weekly_scores(snap)["matchup_period"].unique())
@@ -81,7 +85,7 @@ def go_to(step):
     st.session_state["table_week"] = min(max(st.session_state["table_week"] + step, played[0]), last_week)
 
 
-span = st.segmented_control("Show", ["Season", "Weekly"], default="Season") or "Season"
+st.segmented_control("Show", ["Season", "Weekly"], default="Season", key="league_span")
 week = None
 if span == "Weekly":
     st.session_state["table_week"] = week = st.session_state.get("table_week", now)
@@ -111,7 +115,12 @@ else:
         st.stop()
     shown = rank_teams(model.forecast(week), snap)
     games = {t: f"v {teams[model.opponent[week, t]]}" if model.opponent.get((week, t)) in teams else "opponent not known yet" for t in teams}
-shown["place"] = shown["avg_rank"].rank(method="min").astype(int)
+if lead == [BEATS]:
+    shown[f"rank_{BEATS}"] = shown["beats"].rank(method="min", ascending=False).astype(int)
+else:
+    for name, key in ODDS.items():
+        shown[name] = shown["team_id"].map(odds.table[key]).fillna(0.0)
+        shown[f"rank_{name}"] = shown[name].rank(method="min", ascending=False).astype(int)
 
 
 def tone(place):
@@ -123,15 +132,20 @@ rows = []
 for _, t in shown.iterrows():
     record_line = "–".join(str(int(info.at[t["team_id"], k])) for k in ("wins", "losses", "ties"))
     cells = {c: (fmt(c, t[c]), nth(t[f"rank_{c}"]), tone(t[f"rank_{c}"])) for c in cats}
-    cells[OVERALL] = (f"{t['avg_rank']:.1f}", "", tone(t["place"]))
+    for name in lead:
+        cells[name] = (f"{t['beats']:g}" if name == BEATS else chance(t[name]), "", tone(t[f"rank_{name}"]))
     rows.append({"name": t["team"], "me": t["team_id"] == me_id, **face(t["team_id"]), "cells": cells,
                  "sub": record_line if week is None else games.get(t["team_id"], ""),
-                 "place": int(t["place"] if by == OVERALL else t[f"rank_{by}"])})
+                 "place": int(t[f"rank_{by}"])})
 rows.sort(key=lambda r: r["place"], reverse=not best_first)
-st.html(ui.table_html([(OVERALL, "AVG"), *((c, c) for c in cats)], rows, by, best_first))
+st.html(ui.table_html([*((c, c) for c in lead), *((c, c) for c in cats)], rows, by, best_first))
 st.caption((f"**Forecast** for week {week}, from today's rosters and the games on the schedule. " if coming
-            else "Season totals. " if week is None else f"Week {week} totals. ")
-           + "AVG is the average place over the nine categories. Blue is the top third of the league, orange the bottom third."
+            else "" if week is None else f"Week {week} totals. ")
+           + ("**Beats** is how many of the other teams these numbers would beat, by winning more categories than they lose. " if lead == [BEATS]
+              else "**Title** is the chance to become champion, from playing out the rest of the season, the seeding and the playoff bracket "
+                   "with today's rosters. A round goes to whoever wins more of the nine categories. **Round** is the chance to win one "
+                   "against the teams likely to be there. The categories are season totals. ")
+           + "Blue is the top third of the league, orange the bottom third."
            + (f" Week {live} is still being played." if live and week in (None, live) else ""))
 
 
