@@ -47,8 +47,8 @@ function grid(rows, { per = false, sort, sum }) {
 }
 
 /** A team's players in `el`. f holds the choices: {range, week, day, sort}. `arrows`: the week can be changed here too. */
-export async function squad(el, team, f, { arrows = false, onDay } = {}) {
-  const redraw = () => squad(el, team, f, { arrows, onDay })
+export async function squad(el, team, f, { arrows = false } = {}) {
+  const redraw = () => squad(el, team, f, { arrows })
   const range = f.range ?? 'week', numbers = !['week', 'today'].includes(range)
   const W = numbers ? null : await load(`squads/${range === 'today' ? core.now : f.week}`)
   let rows, note, opts = { sort: f.sort }, dated = ''
@@ -68,20 +68,36 @@ export async function squad(el, team, f, { arrows = false, onDay } = {}) {
   el.innerHTML = `${pills(RANGES, range, 'range-' + team, 'Which games')}${dated}${rows.length ? grid(rows, opts) : '<p>No lineup was saved for this day.</p>'}<p class="note">${note}</p>`
   if ($('.sq', el)) $('.sq', el).scrollLeft = left
   onPills($('.pills', el), v => { f.range = v; redraw() })
-  if (dated) onStrip(el, d => { f.day = d; onDay?.(); redraw() })
+  if (dated) onStrip(el, d => { f.day = d; redraw() })
   for (const b of el.querySelectorAll('[data-step]')) b.onclick = () => { f.week += +b.dataset.step; f.day = 'all'; redraw() }
   for (const b of el.querySelectorAll('[data-sort]')) b.onclick = () => { f.sort = b.dataset.sort === f.sort ? '' : b.dataset.sort; redraw() }
 }
 
-/** Both teams face to face, slot by slot. */
-export async function versus(el, mine, theirs, f, onDay) {
+/** The nine categories of the week, or of one finished day, added up from the starters. */
+function score(week, sides, W, day) {
+  const played = day !== 'all' && sides.some(s => s.some(r => r.box)), sums = played && sides.map(s => add(s.filter(r => r.box && !bench(r.slot)).map(r => r.box)))
+  const cats = !played ? week : Object.fromEntries(core.cats.map(c => {
+    const k = COLS.find(x => x[0] === c.replace('%', ''))?.[1]
+    const [a, b] = sums.map(s => !s || k == null ? null : c.endsWith('%') ? s[k + 1] ? 100 * s[k] / s[k + 1] : null : s[k]), show = v => v == null ? '–' : c.endsWith('%') ? v.toFixed(1) : v
+    return [c, [show(a), show(b), a == null || b == null || a === b ? null : (a > b) === (c !== 'TO') ? 'left' : 'right', null]]
+  }))
+  const names = core.cats.filter(c => cats[c]), row = (label, cell) => `<tr><th scope="row">${label}</th>${names.map(c => cell(cats[c])).join('')}</tr>`
+  const side = (i, lead) => { const t = teams.get(score.teams[i]); return row(`<span title="${esc(t.name)}">${face(t.star, t.nba)}</span>`, v => `<td class="${v[2] === lead ? 'up' : ''}"${v[4 + i] ? ` title="${esc(v[4 + i])}"` : ''}>${String(v[i]).replace('%', '')}</td>`) }
+  const w = W.days.find(d => d[0] === day)
+  return `<table class="nine9"><thead><tr><th scope="col">${played ? `${w[1]} ${w[2]}` : 'Week'}</th>${names.map(c => `<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${side(0, 'left')}${side(1, 'right')}${
+    names.some(c => cats[c][3] != null) ? row('Win', v => `<td class="${v[3] >= 60 ? 'hi' : v[3] <= 40 ? 'lo' : ''}">${v[3] < 1 ? '<1' : v[3] > 99 ? '>99' : v[3]}%</td>`) : ''}</tbody></table>`
+}
+
+/** The whole matchup in one table: the days, the nine categories, then both teams face to face, slot by slot. `week`: the categories so far. */
+export async function versus(el, mine, theirs, f, week) {
   const W = await load(`squads/${f.week}`), sides = [mine, theirs].map(t => lineup(lines(W, t, f.day)))
+  score.teams = [mine, theirs]
   const groups = [...new Set(sides.flat().map(r => r.gone ? 'gone' : r.slot))].sort((a, b) => (a === 'gone' ? 999 : ORDER(a)) - (b === 'gone' ? 999 : ORDER(b)))
   const one = (r, right) => { if (!r) return '<div></div>'; const p = player(r.id), b = r.box
-    return `<button type="button" class="${right ? 'r' : ''}" data-player="${r.id}">${face(r.id, p.nba)}<span><strong>${esc(p.name)}</strong><small>${health(p.health)}${p.nba}</small><small>${r.line}</small>${b ? `<em>${b[1]} pts, ${b[2]} reb, ${b[3]} ast</em><small>${b[4]} stl, ${b[5]} blk, ${b[6]} 3pm</small>` : ''}</span></button>` }
-  el.innerHTML = `${strip(W, f.day)}<div class="face2">${groups.map(g => { const [a, b] = sides.map(s => s.filter(r => (r.gone ? 'gone' : r.slot) === g))
+    return `<button type="button" class="${right ? 'r' : ''}" data-player="${r.id}">${face(r.id, p.nba)}<span><strong>${esc(p.name)}</strong><small>${health(p.health)}${p.nba}<i>${r.line}</i></small>${b ? `<em>${b[1]} pts, ${b[2]} reb, ${b[3]} ast<i>${b[4]} stl, ${b[5]} blk, ${b[6]} 3pm</i></em>` : ''}</span></button>` }
+  el.innerHTML = `${strip(W, f.day)}${score(week, sides, W, f.day)}<div class="face2">${groups.map(g => { const [a, b] = sides.map(s => s.filter(r => (r.gone ? 'gone' : r.slot) === g))
     return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => `<div class="${g === 'gone' || bench(g) ? 'off2' : ''}">${one(a[i])}<b>${g === 'gone' ? 'Left' : Q.slots[g]}</b>${one(b[i], true)}</div>`).join('') }).join('')}</div>`
-  onStrip(el, d => { f.day = d; onDay?.(); versus(el, mine, theirs, f, onDay) })
+  onStrip(el, d => { f.day = d; versus(el, mine, theirs, f, week) })
 }
 
 let show

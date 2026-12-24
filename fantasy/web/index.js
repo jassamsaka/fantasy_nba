@@ -15,9 +15,9 @@ await page(async () => {
     if (at !== f.week) return
     if (!d) { $('#week').innerHTML = `<h1>Week ${at}</h1><p>The opponent isn’t known yet. It depends on who reaches this round of the playoffs.</p>`; return }
     // my team on the left, theirs on the right, the matchup between them, as in ESPN's app
-    $('#week').innerHTML = `${d.board}<div class="duel">${tabbed({ me: [teamName(state.me), '<div></div>'], both: ['Matchup', `<h1>${esc(d.title)}</h1><p>${esc(d.text)}</p>
-      ${d.side.length ? `<div class="wide"><div>${d.cats}</div><div class="say">${d.side.map(([a, b]) => `<p><b>${esc(a)}</b>${esc(b)}</p>`).join('')}</div></div>` : d.cats}<h2>Players</h2><div id="players"></div>`], opp: [teamName(d.opp), '<div></div>'] }, pane, 'Matchup and teams')}</div>`
-    const draw = v => { pane = v; return v === 'both' ? versus($('#players'), state.me, d.opp, f) : squad($(`[data-pane=${v}]>div`), v === 'me' ? state.me : d.opp, f) }
+    $('#week').innerHTML = `${d.board}<div class="duel">${tabbed({ me: [teamName(state.me), '<div></div>'], both: ['Matchup', `<h1>${esc(d.title)}</h1><div id="players"></div>
+      <details><summary>${d.side.length ? 'What to work on' : 'About this week'}</summary><div class="say"><p>${esc(d.text)}</p>${d.side.map(([a, b]) => `<p><b>${esc(a)}</b>${esc(b)}</p>`).join('')}</div></details>`], opp: [teamName(d.opp), '<div></div>'] }, pane, 'Matchup and teams')}</div>`
+    const draw = v => { pane = v; return v === 'both' ? versus($('#players'), state.me, d.opp, f, d.cats) : squad($(`[data-pane=${v}]>div`), v === 'me' ? state.me : d.opp, f) }
     const to = onTabs(draw)
     document.querySelectorAll('.sb .who').forEach((el, i) => { el.onclick = () => to(i ? 'opp' : 'me') })
     await draw(pane)

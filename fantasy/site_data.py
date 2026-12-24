@@ -17,7 +17,7 @@ from .absence import Absences
 from .config import BENCH_SLOTS, CATEGORIES, DEFAULT_CATEGORY_WEIGHTS, PRO_TEAMS, RAW_STATS, SLOT_NAMES, TEAM_NAMES
 from .fit import FitModel
 from .forecast import SPREAD, record, results, season_forecast
-from .home_view import advice, board_rows, headline, needed, plain, situation
+from .home_view import advice, board_rows, headline, plain, situation
 from .live import STATUS_BINS, STATUS_LABELS, live_matchup
 from .nba_players import stats_table, team_stars, week_players
 from .outlook import PLAYOFF_WEIGHT, SPREAD as WEEK_SPREAD, SeasonOutlook
@@ -148,6 +148,12 @@ class Site:
                         "photo": ui.photo(player, 130) if player is not None else None, "color": ui.team_color(nba)})
         return out
 
+    def nine(self, rows, forecast=False) -> dict:
+        """Category -> mine, theirs, who leads, my chance to win it in percent (None once the week is over), the likely final numbers."""
+        by = {"REB" if (c := r["label"].removesuffix(" (fewer wins)")) == "Rebounds" else c: r for r in rows}
+        return {c: [r["left"], r["right"], r["lead"], round(100 * r["share"]) if forecast else None,
+                    r.get("left_note", ""), r.get("right_note", "")] for c in self.cats if (r := by.get(c))}
+
     def finished_week(self, team, opp, week) -> dict | None:
         found = past_week.result(self.snap, team, opp, week)
         if found is None:
@@ -161,7 +167,7 @@ class Site:
                 "title": "You won this week" if won > lost else "You lost this week" if won < lost else "This week ended in a tie",
                 "text": f"{self.teams[team]} {won}, {self.teams[opp]} {lost} in categories" + (f", with {tied} tied" if tied else "")
                         + f". {first:%B} {first.day} to {last:%B} {last.day}.",
-                "cats": ui.versus_html(rows), "side": []}
+                "cats": self.nine(rows), "side": []}
 
     def coming_week(self, team, opp, week, projected) -> dict:
         me, them = projected[0][team], projected[1][opp]
@@ -178,14 +184,13 @@ class Site:
             p_win, score, days_left, games = overall["p_win_matchup"], None, 0, (overall["me_starts"], overall["opp_starts"])
         ahead = f"{days_left} day{'s' * (days_left != 1)} left" if score else "not started"
         today = f" Today: {live['starts_today'][0]} for you, {live['starts_today'][1]} for them." if live is not None else ""
-        n = needed(board)
         return {"final": False, "opp": opp, "board": ui.scoreboard_html(
                     {"name": self.teams[team], "sub": f"{games[0]} games left", "img": self.star(team)},
                     {"name": self.teams[opp], "sub": f"{games[1]} games left", "img": self.star(opp)},
                     f"{score[0]} – {score[1]}" if score else "vs",
                     f"Week {week}, {ahead}" + (f", {score[2]} tied" if score and score[2] else ""), p_win, now=score),
                 "title": headline(p_win, started=score is not None), "text": situation(self.teams[opp], p_win, score, days_left),
-                "cats": ui.versus_html(board_rows(board, show_now=score is not None), cut_after=n, cut_text=f"Win {n} to take the week"),
+                "cats": self.nine(board_rows(board, show_now=score is not None), forecast=True),
                 "side": [*advice(board), ("Games left to play", f"{games[0]} for you, {games[1]} for them.{today}")]}
 
     def matchups(self):
