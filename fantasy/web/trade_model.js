@@ -112,13 +112,13 @@ export function model(D) {
     }
     return found
   }
-  /** Every team's forecast for a normal week: the nine categories, its place in each, and the place by average of those. */
-  function standings(changed = {}) {
-    const d = { ...base, ...changed }, use = W.map((_, i) => i).filter(i => W[i] <= D.regular), weeks = use.length ? use : W.map((_, i) => i)
+  /** Every team's forecast for one week, or for a normal week when none is given: the nine categories, its place in each, and the place by average of those. */
+  function standings(changed = {}, week) {
+    const d = { ...base, ...changed }, use = W.map((_, i) => i).filter(i => week ? W[i] === week : W[i] <= D.regular), weeks = use.length ? use : W.map((_, i) => i)
     const mean = Object.fromEntries(ids.map(t => [t, cats.map((_, j) => weeks.reduce((s, i) => s + d[t][i][j][0], 0) / weeks.length)]))
     const place = Object.fromEntries(ids.map(t => [t, cats.map((_, j) => 1 + ids.filter(o => D.cats[j][2] ? mean[o][j] < mean[t][j] : mean[o][j] > mean[t][j]).length)]))
     const avg = t => place[t].reduce((s, x) => s + x, 0)
-    return Object.fromEntries(ids.map(t => [t, { place: 1 + ids.filter(o => avg(o) < avg(t)).length, cats: Object.fromEntries(cats.map((c, j) => [c, [mean[t][j], place[t][j]]])) }]))
+    return Object.fromEntries(ids.map(t => [t, { avg: avg(t) / cats.length, place: 1 + ids.filter(o => avg(o) < avg(t)).length, cats: Object.fromEntries(cats.map((c, j) => [c, [mean[t][j], place[t][j]]])) }]))
   }
   /** My roster and the league once a trade is done, and how much win chance each of my players brings. */
   function afterTrade(me, partner, give, get) {
@@ -126,7 +126,7 @@ export function model(D) {
     if (partner) changed[partner] = after(partner, get, give)
     const chance = outlook(me, changed).chance
     const adds = Object.fromEntries(mine.filter(p => P[p]).map(p => [p, chance - outlook(me, { ...changed, [me]: dist(me, moments(mine.filter(x => x !== p))) }).chance]))
-    return { adds, now: standings(), then: standings(changed) }
+    return { adds, now: standings(), then: standings(changed), week: w => [standings({}, w), standings(changed, w)] }
   }
   return { outlook, trade, returns, afterTrade }
 }
