@@ -141,6 +141,6 @@ chance to win each remaining week before and after it, and the change per catego
 - The roster forecast is pulled toward what each team really scored in the played weeks (`PAST_WEIGHT`, `SPREAD`, fitted
   on 48 past matchups).
 - Uneven trades: the side with too many players drops its least useful one, the other adds the best free agent.
-- Suggestions: every 1-for-1 and 2-for-2 swap is searched, and the best per partner are scored with the same season
+- Suggestions: every 1-for-1, 2-for-2 and 3-for-3 swap is searched, and the best per partner are scored with the same season
   forecast. Fairness (0-100) = ½ gain balance + ½ "looks even" by standard 9-cat player value.
 

@@ -52,7 +52,7 @@ pool = model.sim.players
 
 st.title("Trades")
 c1, c2, c3, c4 = st.columns([1.3, 1.2, 1, 1.4])
-sizes = c1.pills("Trade size", ["1-for-1", "2-for-2"], selection_mode="multi", default=["1-for-1", "2-for-2"])
+sizes = c1.pills("Trade size", ["1-for-1", "2-for-2", "3-for-3"], selection_mode="multi", default=["1-for-1", "2-for-2", "3-for-3"])
 min_fair = c2.slider("Minimum fairness", 0, 100, 50, step=5,
                      help="How evenly the trade helps both teams, and how equal the players look to other managers.")
 sort = c3.selectbox("Sort by", list(SORTS))

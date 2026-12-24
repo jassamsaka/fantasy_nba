@@ -93,3 +93,4 @@ footer{max-width:76rem;margin:0 auto;padding:1rem;color:var(--soft);font-size:.8
 .games .gc{border-radius:.625rem}.games .gc .top{gap:.25rem;padding:.4375rem .4375rem .3125rem}.games .gc .logo{width:1.625rem;height:1.625rem;padding:.125rem}
 .games .gc b{font-size:1.5rem}.games .gc .top span{display:block;font-size:.6875rem;white-space:nowrap}.games .gc .foot{padding:.25rem .5rem .3125rem;font-size:.6875rem}
 @media (max-width:640px){.cards.games{grid-template-columns:repeat(2,minmax(0,1fr))}.games .gc .top{padding:.375rem .3125rem .25rem}.games .gc .logo{width:1.25rem;height:1.25rem}.games .gc .top span{font-size:.625rem}}
+#goal{align-items:center;gap:.125rem .75rem}#goal>b{flex-basis:100%;font-size:.8125rem;font-weight:600;color:var(--soft)}#goal .c{min-height:2rem}

@@ -25,7 +25,7 @@ from .players import DISPLAY_ORDER, free_agent_contributions, ordered_categories
 from .playoffs import playoff_weeks, span, team_games
 from .projection import Simulator, compare, next_matchup_period, opponent_of
 from .season import category_record, rank_teams, season_table, week_results, week_table, weekly_scores
-from .trades import DTD_AVAILABILITY, OUT_AVAILABILITY, STATS, perceived_values, suggest
+from .trades import DTD_AVAILABILITY, OUT_AVAILABILITY, STATS, candidates, perceived_values
 
 MIN_GAMES = 5       # games before a player gets a per-game rank
 FREE_AGENTS = "fa"
@@ -518,13 +518,14 @@ def _model():
 
 
 def trade_ideas(team: int, include_injured: bool) -> list:
-    """The best swaps from the league-wide search, scored on the team's real remaining weeks."""
+    """The best swaps from the league-wide search, also for each category on its own, scored on the team's real remaining weeks:
+    partner, give, get, my gain, their gain, fairness, change in each category."""
     sim, model = _model()
-    ideas, _ = suggest(sim, team, include_injured=include_injured)
-    out = []
-    for r in ideas.itertuples() if len(ideas) else ():
-        e = model.trade(team, r.partner_id, r.give_ids, r.get_ids)
+    cats, out = ordered_categories(sim.cat_ids), []
+    for t in candidates(model, team, include_injured, each=1):
+        e = model.trade(team, t.partner, t.give, t.get)
         gain = round(e.me[1].chance, 2) - round(e.me[0].chance, 2)
         if gain >= 0.005:
-            out.append([int(r.partner_id), [int(p) for p in r.give_ids], [int(p) for p in r.get_ids], num(gain), num(e.their_gain, 4), num(e.fairness, 1)])
+            out.append([int(t.partner), [int(p) for p in t.give], [int(p) for p in t.get], num(gain), num(e.their_gain, 4), num(e.fairness, 1),
+                        [num(e.me[1].cats[c] - e.me[0].cats[c], 3) for c in cats]])
     return out

@@ -6,7 +6,7 @@ import { weights, even, total, heads, tone } from './contributions.js'
 
 const D = await load('trades'), season = await load('season').catch(() => ({ season: [], weeks: {} })), // nothing to load before the first games
    glance = await load('impact'), impact = new Map(Object.values(glance.players).flat().map(r => [r[0], r])), M = D.weeks.length ? model(D) : null
-const f = { fair: 50, sort: 'me', size: { 1: true, 2: true }, both: true, hurt: false, from: '', partner: null, give: [], get: [] }
+const f = { fair: 50, sort: 'me', size: { 1: true, 2: true, 3: true }, both: true, hurt: false, goal: [], from: '', partner: null, give: [], get: [] }
 const SORTS = { me: r => r[3], mutual: r => Math.min(r[3], r[4]), fair: r => r[5] }
 const points = v => { const n = Math.round(v * 100); return [n > 0 ? '+' + n : String(n), n > 0 ? 'up' : n < 0 ? 'down' : ''] }
 const cards = t => [...D.roster[t]].sort((a, b) => D.players[b].val - D.players[a].val).map(id => { const p = player(id), x = D.players[id]
@@ -120,10 +120,12 @@ function show(el, found, team, none) {
   el.onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; const r = found[b.dataset.i]; f.partner = r[0]; f.give = [...r[1]]; f.get = [...r[2]]; $('#partner').value = f.partner; draw(); $('#build').scrollIntoView({ behavior: 'smooth' }) }
 }
 
+/** How much a suggestion lifts the categories I picked, in points of winning them; each has to go up. */
+const lift = r => { const d = f.goal.map(c => r[6][D.show.indexOf(c)]); return d.every(v => v >= .01) ? d.reduce((a, b) => a + b, 0) : null }
 async function ideas() {
-  const all = await load(`ideas/${state.me}`)
-  const found = all[f.hurt ? 1 : 0].filter(r => f.size[r[1].length] && r[5] >= f.fair && (!f.both || r[4] > 0) && (!f.from || r[0] === +f.from)).sort((a, b) => SORTS[f.sort](b) - SORTS[f.sort](a)).slice(0, 6)
-  show($('#ideas'), found, state.me, 'No trade fits these choices. Lower the minimum fairness or pick all teams.')
+  const all = await load(`ideas/${state.me}`), by = f.sort === 'goal' ? f.goal.length ? lift : SORTS.me : SORTS[f.sort]
+  const found = all[f.hurt ? 1 : 0].filter(r => f.size[r[1].length] && r[5] >= f.fair && (!f.both || r[4] > 0) && (!f.from || r[0] === +f.from) && lift(r) != null).sort((a, b) => by(b) - by(a)).slice(0, 6)
+  show($('#ideas'), found, state.me, f.goal.length ? `No trade that fits lifts ${list(f.goal)}${f.goal.length > 1 ? ' together' : ''}. Pick fewer categories or lower the minimum fairness.` : 'No trade fits these choices. Lower the minimum fairness or pick all teams.')
 }
 
 /** Who a team could get back for one to three of its players. */
@@ -180,10 +182,11 @@ await page(async () => {
   main.innerHTML = `<h1 id="build">Trades</h1><div class="ctl">${select('Trade with', others, f.partner, 'partner')}</div>
     <div class="wide even"><div><div class="tb" id="board"></div><p class="note">Games: what each player has left from week ${D.weeks[0]} to the end of the playoffs (${D.end}). Tap a photo to see the player’s numbers.</p></div><section><h2 style="margin-top:0">What changes</h2><div id="effect"></div></section></div>
     <h2 id="squad-title"></h2><div class="ctl small">${pills([['players', 'Players'], ['teams', 'Teams']], 'players', 'squad-view', 'Show')}<span id="squad-pick"></span></div><p class="note" id="squad-note"></p><div id="squad"></div>
-    <h2>Good for your team</h2><p class="note">Each trade is tried in every week you have left, against your real opponents. The percentages show how much more or less often you’d win a week, and each category.</p><div class="ctl">${select('Sort by', [['me', 'Best for me'], ['mutual', 'Most mutual'], ['fair', 'Fairest']], f.sort, 'sort')}${select('Trade partner', [['', 'All teams'], ...others], '', 'from')}
+    <h2>Good for your team</h2><p class="note">Each trade is tried in every week you have left, against your real opponents. The percentages show how much more or less often you’d win a week, and each category.</p><div class="ctl">${select('Sort by', [['me', 'Best for me'], ['mutual', 'Most mutual'], ['fair', 'Fairest'], ['goal', 'Picked categories']], f.sort, 'sort')}${select('Trade partner', [['', 'All teams'], ...others], '', 'from')}
     <label class="f">Minimum fairness <span id="fv">${f.fair}</span><input type="range" id="fair" min="0" max="100" step="5" value="${f.fair}"></label>
-    ${[[1, '1-for-1'], [2, '2-for-2']].map(([n, l]) => `<label class="c"><input type="checkbox" data-n="${n}"${f.size[n] ? ' checked' : ''}>${l}</label>`).join('')}
+    ${[[1, '1-for-1'], [2, '2-for-2'], [3, '3-for-3']].map(([n, l]) => `<label class="c"><input type="checkbox" data-n="${n}"${f.size[n] ? ' checked' : ''}>${l}</label>`).join('')}
     <label class="c"><input type="checkbox" id="both"${f.both ? ' checked' : ''}>Only if it helps both teams</label><label class="c"><input type="checkbox" id="inj"${f.hurt ? ' checked' : ''}>Include injured players</label></div>
+    <div class="ctl" id="goal" role="group" aria-label="Categories to improve"><b>I want more</b>${D.show.map(c => `<label class="c"><input type="checkbox" value="${c}"${f.goal.includes(c) ? ' checked' : ''}>${c === 'TO' ? 'Fewer TO' : c}</label>`).join('')}</div>
     <div class="cards" id="ideas"></div>
     <h2>What could you get for them?</h2><p class="note">Pick who to send, for any team. You see who could come back, one player for each one sent. Raise the fairness for trades the other team is more likely to take. Players who are out are left out.</p>
     <div class="ctl small">${select('Team', teamOptions(), state.me, 'back-team')}<span id="send"></span>
@@ -196,6 +199,12 @@ await page(async () => {
   $('#from').onchange = e => { f.from = e.target.value; ideas() }
   $('#fair').oninput = e => { f.fair = +e.target.value; $('#fv').textContent = f.fair; ideas() }
   for (const b of main.querySelectorAll('[data-n]')) b.onchange = () => { f.size[b.dataset.n] = b.checked; ideas() }
+  $('#goal').onchange = () => { // the trades that lift the picked categories most come first
+    const had = f.goal.length
+    f.goal = [...$('#goal').querySelectorAll('input:checked')].map(x => x.value)
+    if (!had !== !f.goal.length) $('#sort').value = f.sort = f.goal.length ? 'goal' : 'me'
+    ideas()
+  }
   $('#both').onchange = e => { f.both = e.target.checked; ideas() }
   $('#inj').onchange = e => { f.hurt = e.target.checked; ideas() }
   $('#back-team').onchange = e => { back.team = +e.target.value; back.send = [0, 0, 0]; returns() }
