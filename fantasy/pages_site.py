@@ -38,7 +38,18 @@ def html(name: str, title: str, league: str, built: str) -> str:
 <body data-built="{built}"><header><nav aria-label="Pages">{links}</nav><label class="f">My team<select id="my-team"></select></label>
 <button type="button" class="btn" id="theme">◐ Auto</button></header>
 <main><p class="off">Loading…</p><noscript>This page needs JavaScript.</noscript></main>
-<footer>Updated <span id="updated"></span>, once a day after the night’s games. Also here: <a href="league.html">League view</a> and <a href="lab.html">Trade lab</a>.</footer></body></html>"""
+<footer>Updated <span id="updated"></span>, once a day after the night’s games. Also here: <a href="league.html">League view</a>, <a href="lab.html">Trade lab</a> and <a href="umutcan.html">Umutcan’s view</a>.</footer></body></html>"""
+
+
+def umutcan_html(league: str, built: str) -> str:
+    """Umutcan's view: one page with its own style, on the same data."""
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Title race, {escape(league)}</title><meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="umutcan.css?v={built}"><script type="module" src="umutcan.js?v={built}"></script></head>
+<body data-built="{built}"><header class="top"><strong id="team"></strong><a href="index.html">Jassam’s view</a></header>
+<main><p>Loading…</p><noscript>This page needs JavaScript.</noscript></main>
+<footer>Updated <span id="updated"></span>. Title chances come from playing out the rest of the season and the bracket 20,000 times with today’s rosters.</footer></body></html>"""
 
 
 def build(snap: dict, out: Path, n_sims: int = 5000):
@@ -53,5 +64,7 @@ def build(snap: dict, out: Path, n_sims: int = 5000):
     (out / "site.css").write_text(f"{shared_css()}\n{(WEB / 'site.css').read_text(encoding='utf-8')}", encoding="utf-8")
     for name, title, _ in PAGES:
         (out / f"{name}.html").write_text(html(name, title, snap["meta"].get("league_name") or "Fantasy NBA", built), encoding="utf-8")
+    (out / "umutcan.html").write_text(umutcan_html(snap["meta"].get("league_name") or "Fantasy NBA", built), encoding="utf-8")
+    shutil.copy(WEB / "umutcan.css", out / "umutcan.css")
     shutil.rmtree(out / "data", ignore_errors=True)
     Site(snap, out / "data", n_sims).build()

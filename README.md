@@ -44,6 +44,9 @@ Impact and Playoffs. "My team" at the top works for all teams and is remembered 
 - Two calculations run in the browser, because the choices are too many to work out beforehand: what a trade does
   (`web/trade_model.js`, same as `fantasy/outlook.py`) and who gains when players are hurt (`web/playoffs.js`, same as
   `fantasy/absence.py`). Change them together.
+- `umutcan.html` is a second view of the same data: one page with the title race, this week, what to do and the playoff threats.
+  Its code and style (`web/umutcan.js`, `web/umutcan.css`) are separate, so either design can change without the other. Only the
+  data files are shared: run `python -m tests.umutcan_view_test` after changing `site_data.py` or `daily.py`.
 - Health labels are as of the daily update. `league.html` and `lab.html` are linked at the bottom of every page.
 
 To look at it locally: `python -m fantasy.report --out site`, then `python -m http.server -d site`.
