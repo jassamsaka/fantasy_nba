@@ -23,13 +23,16 @@ from .nba_players import stats_table, team_stars, week_players
 from .outlook import PLAYOFF_WEIGHT, SPREAD as WEEK_SPREAD, SeasonOutlook
 from .players import DISPLAY_ORDER, free_agent_contributions, ordered_categories, roster_contributions, team_overview
 from .playoffs import playoff_weeks, span, team_games
-from .projection import Simulator, compare, next_matchup_period, opponent_of
+from .projection import Simulator, actual_totals, compare, next_matchup_period, opponent_of
+from .past_week import daily_rosters
+from .recommend import WeekPlan
 from .season import category_record, rank_teams, season_table, week_results, week_table, weekly_scores
 from .title_odds import title_odds
 from .trades import DTD_AVAILABILITY, OUT_AVAILABILITY, STATS, candidates, perceived_values
 
 MIN_GAMES = 5       # games before a player gets a per-game rank
 FREE_AGENTS = "fa"
+WEEKLY_ADDS = 6  # add/drops a team may make per matchup
 
 
 def num(v, digits=2):
@@ -584,11 +587,17 @@ class Site:
         self.status = store.injury_history(store.DATA_DIR, self.meta["season"])
         self.quick = Simulator(self.snap, n_sims=1000)
         self.outlook = SeasonOutlook(self.quick)
+        self.sim.lean = self.outlook.lean()  # past weeks count in the Matchup forecasts too
         # the slow part runs next to the rest, one task per team on every processor
         with ProcessPoolExecutor(max_workers=os.cpu_count(), initializer=start_worker, initargs=(self.snap,)) as pool:
             ideas = {t: [pool.submit(trade_ideas, t, hurt) for hurt in (False, True)] for t in self.teams} if self.outlook.weeks else {}
+            hurt = {int(p) for p in self.health.index[self.health["health"].isin(["Out", "Out for season", "Suspended"])]}
+            moves = {(t, w): pool.submit(add_drops, t, w, hurt, self.sim.n_sims) for w in (self.now, self.now + 1) if w in self.weeks and self.sim.periods_for(w)
+                     for t in self.teams if opponent_of(self.snap, t, w) in self.teams}
             for step in (self.core, self.matchups, self.squads, self.players, self.betting, self.season, self.impact, self.playoffs):
                 step()
+            for (t, w), f in moves.items():
+                self.write(f"moves/{t}-{w}", f.result())
             self.trades({t: [f.result() for f in both] for t, both in ideas.items()})
 
 
@@ -605,6 +614,39 @@ def _model():
         _WORK["sim"] = Simulator(_WORK["snap"], n_sims=1000)
         _WORK["model"] = SeasonOutlook(_WORK["sim"])
     return _WORK["sim"], _WORK["model"]
+
+
+def add_drops(team: int, week: int, hurt: set[int], n_sims: int) -> dict:
+    """A day-by-day plan for the add/drops I have left this week against this opponent. All chances in percent."""
+    snap = _WORK["snap"]
+    if "weekly" not in _WORK:
+        lean = _model()[1].lean()
+        _WORK["weekly"], _WORK["search"] = Simulator(snap, n_sims=n_sims), Simulator(snap, n_sims=1500, seed=8)
+        _WORK["weekly"].lean = _WORK["search"].lean = lean
+    opp, meta = opponent_of(snap, team, week), snap["meta"]
+    live = week == meta.get("current_matchup_period")
+    so_far = tuple(actual_totals(snap, t, week) if live else {} for t in (team, opp))
+    days = _WORK["weekly"].periods_for(week)
+    used = 0
+    if live:
+        past = [int(d) for d in meta["matchup_periods"][week] if d <= days[0]]
+        who = daily_rosters(tuple(past), meta["season"], snap["day"])
+        used = sum(t == team and who[a].get(p) != team for a, b in zip(past, past[1:]) for p, t in who[b].items())
+    left = max(WEEKLY_ADDS - used, 0)
+    moves, waivers = WeekPlan(_WORK["search"], team, opp, days, so_far).search(hurt, left)
+    # found with one set of simulated games, judged with another: the gain isn't the luck of the search
+    real = WeekPlan(_WORK["weekly"], team, opp, days, so_far)
+    steps = [real.outcome(moves[:k]) for k in range(len(moves) + 1)]
+    pct = [[round(100 * x) for x in each] for _, each in steps]
+    rows = []
+    for k, (day, add, drop) in enumerate(moves):
+        until = min((d for d, _, x in moves if x == add), default=days[-1] + 1)
+        date = real.sim.dates[day]
+        rows.append([f"{date:%a} {date.day}", add, drop, sum(d < until for d in real.games(add, day)), int(add in waivers),
+                     {c: b - a for c, a, b in zip(real.names, pct[k], pct[k + 1]) if abs(b - a) >= 2}])
+    return {"now": round(100 * steps[0][0]), "then": round(100 * steps[-1][0]), "limit": WEEKLY_ADDS, "left": left,
+            "cats": {c: [a, b] for c, a, b in zip(real.names, pct[0], pct[-1])}, "moves": rows,
+            "theirs": {r["category"]: [r["W"], r["L"], r["T"]] for r in category_record(week_results(snap, opp), real.names).to_dict("records")}}
 
 
 def trade_ideas(team: int, include_injured: bool) -> list:
