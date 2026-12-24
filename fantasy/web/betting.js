@@ -1,6 +1,6 @@
 import { $, core, main, load, page, player, logo, face, court, health, esc, select, pills, onPills, table, PLAIN, pct } from './site.js'
-import { bets, odds } from './bets.js'
 
+const odds = p => (1 / Math.min(Math.max(p, .01), .99)).toFixed(2)
 const CATS = ['PTS', 'REB', 'AST', 'STL', 'BLK', '3PM', 'FG%', 'FT%', 'TO'], keep = { lines: {}, least: {}, box: {} }
 const B = await load('betting').catch(() => null)
 const NOTE = '<p class="note">These are estimates, not advice. The odds are fair odds (1 divided by the chance), not a bookmaker’s: a bookmaker pays less and also knows late injury news. Games further ahead are less certain, because injuries will change.</p>'
@@ -10,14 +10,14 @@ let week = B && weekOf(B.today), day = B?.today, stat = 'PTS'
 
 // chance to finish above a line: negative binomial, as in forecast.chance_over
 const lgamma = x => { let s = 1.000000000190015, y = x; const t = x + 5.5; for (const c of [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, .1208650973866179e-2, -.5395239384953e-5]) s += c / ++y; return (x + .5) * Math.log(t) - t + Math.log(2.5066282746310005 * s / x) }
-export function over(s, mean, line) {
+function over(s, mean, line) {
   if (mean <= 0) return 0
   const [a, b] = B.spread[s], v = Math.max(a * mean + b * mean ** 2, mean * 1.02), n = mean ** 2 / (v - mean), q = mean / (mean + n)
   let sum = 0
   for (let k = 0; k <= Math.floor(line); k++) sum += Math.exp(lgamma(k + n) - lgamma(n) - lgamma(k + 1) + n * Math.log(1 - q) + k * Math.log(q))
   return 1 - sum
 }
-export const usual = (s, m) => [.9, .1].map(p => { let k = 0; while (over(s, m, k) > p) k++; return k })
+const usual = (s, m) => [.9, .1].map(p => { let k = 0; while (over(s, m, k) > p) k++; return k })
 
 function card([id, , , a, h, sa, sh, win, ra, rh]) {
   const [ca, cb] = B.colors[`${a}-${h}`], done = ra != null
@@ -33,7 +33,7 @@ function all() {
     <p><b>Track record this season:</b> the right winner in ${B.record[0]} of ${B.record[1]} games (${pct(B.record[0] / B.record[1])}). Each forecast uses only what was known before that game.</p>
     <div class="ctl">${select('Week', B.weeks.map(w => [w, `Week ${w} (${core.weeks[w].join(' to ')})${w === weekOf(B.today) ? ', this week' : ''}`]), week, 'week')}${pills([['all', 'Whole week'], ...days.map(d => [d, B.days[d][1]])], day, 'days', 'Day')}</div>
     <p class="note">Tap a game to open it. The big numbers are the forecast score, and the ball moves toward the basket of the team that is more likely to lose.</p>
-    ${days.filter(d => day === 'all' || d === day).map(d => `<h3>${B.days[d][0]}</h3><div class="cards">${inWeek.filter(g => g[2] === d).map(card).join('')}</div>`).join('')}${NOTE}`
+    ${days.filter(d => day === 'all' || d === day).map(d => `<h3>${B.days[d][0]}</h3><div class="cards games">${inWeek.filter(g => g[2] === d).map(card).join('')}</div>`).join('')}${NOTE}`
   $('#week').onchange = e => { week = +e.target.value; day = week === weekOf(B.today) ? B.today : 'all'; all() }
   onPills($('#days'), v => { day = v === 'all' ? v : +v; all() })
 }
@@ -56,7 +56,7 @@ async function one(g) {
   const [id, w, , a, h] = g, d = (await load(`betting/${w}`))[id], averages = (await load('players')).game
   week = w
   main.innerHTML = `<div class="ctl"><a class="btn" href="betting.html" style="text-decoration:none">← All games</a></div>${d.board}<p style="margin-top:1rem">${d.text}</p>
-    <div id="bets"></div>
+    <h2>Bets</h2>
     <div class="wide even"><section><h2>Nine categories</h2><p>${d.lead}</p>${d.cats}</section><section class="say"><h2>Why</h2><ul>${d.why.map(x => `<li>${x}</li>`).join('')}</ul></section></div>
     ${hurt(g, d, averages)}
     <h2>Players</h2><p>What each player should do if they play. A tired, returning or doubtful player is already marked down.</p>
@@ -80,7 +80,6 @@ async function one(g) {
   if (d.real) onPills($('#mode'), v => { mode = v; box() })
   onPills($('#stat'), v => { stat = v; lines() })
   onPills($('#kind'), v => { kind = v; lines() })
-  bets($('#bets'), g, d, d.players.filter(r => r[2] >= 40 && r[3] >= 18).map(r => ({ name: player(r[0]).name, atLeast: k => over('PTS', r[4], k - 1), real: d.real?.find(x => x[0] === r[0])?.[4] })))
   box(); lines(); scrollTo(0, 0)
 }
 
