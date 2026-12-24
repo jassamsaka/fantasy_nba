@@ -43,6 +43,18 @@ export function onPills(el, pick) {
   }
 }
 
+/** One box with a tab for each part. panes: {key: [name, html, shorter name for a phone]}. All parts stay in the page; one shows. */
+export const tabbed = (panes, open, label) => `<div class="tabbed"><div class="tabs" role="group" aria-label="${esc(label)}">${Object.entries(panes).map(([k, [name, , short]]) =>
+  `<button type="button" data-v="${k}" aria-pressed="${k === open}">${short ? `<span class="long">${esc(name)}</span><span class="short">${esc(short)}</span>` : esc(name)}</button>`).join('')}</div>
+  ${Object.entries(panes).map(([k, [, html]]) => `<div data-pane="${k}"${k === open ? '' : ' hidden'}>${html}</div>`).join('')}</div>`
+/** Makes the tabs work; returns a function that opens a tab. */
+export function onTabs(pick) {
+  const box = $('.tabbed'), bar = $('.tabs', box)
+  const open = v => { for (const p of box.querySelectorAll(':scope > [data-pane]')) p.hidden = p.dataset.pane !== v; for (const b of bar.children) b.ariaPressed = String(b.dataset.v === v); pick(v) }
+  onPills(bar, open)
+  return open
+}
+
 /** Table with photos, sorted by the pills, the order button or a tap on a heading.
  * cols: [key, heading, small line]; rows: {id, nba, logo, name, sub (html), me, c: {key: [number to sort by, text, small line, "hi" / "lo"]}}.
  * `keep` holds the sorting, so it survives a change of team. */

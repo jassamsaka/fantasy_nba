@@ -1,4 +1,4 @@
-import { $, core, main, load, page, player, logo, face, court, health, esc, select, pills, onPills, table, PLAIN, pct } from './site.js'
+import { $, core, main, load, page, player, logo, face, court, health, esc, select, pills, onPills, table, tabbed, onTabs, PLAIN, pct } from './site.js'
 import { bets } from './bets.js'
 
 const odds = p => (1 / Math.min(Math.max(p, .01), .99)).toFixed(2)
@@ -57,7 +57,7 @@ async function one(g) {
   const [id, w, , a, h] = g, d = (await load(`betting/${w}`))[id], averages = (await load('players')).game
   week = w
   const nba = t => core.nba[t][0], panes = {
-    bets: ['Bets', ''],
+    bets: ['Bets', '<div id="bets"></div>'],
     players: ['Players', `<div class="ctl">${pills([[a, nba(a)], [h, nba(h)]], a, 'side', 'Team')}${d.real ? pills([['players', 'Forecast'], ['real', 'Final']], 'players', 'mode', 'Numbers') : ''}</div><div id="box"></div>
       <p class="note">What each player should do if they play. A tired, returning or doubtful player is already marked down.</p>`],
     odds: ['Player odds', `<div class="ctl">${pills(Object.keys(B.spread).map(s => [s, s]), stat, 'stat', 'Category')}${pills([['line', 'Over or under'], ['least', 'At least']], 'line', 'kind', 'Kind of bet')}</div><div id="lines"></div>`],
@@ -65,9 +65,8 @@ async function one(g) {
     cats: ['Nine categories', `<div class="wide even"><section><p>${d.lead}</p>${d.cats}</section><section class="say"><h3>Why</h3><ul>${d.why.map(x => `<li>${x}</li>`).join('')}</ul></section></div>`],
   }
   main.innerHTML = `<div class="ctl"><a class="btn" href="betting.html" style="text-decoration:none">← All games</a></div>${d.board}<p>${d.text}</p>
-    <div class="box tabbed"><div class="tabs" id="panes" role="group" aria-label="Parts of this game">${Object.entries(panes).map(([k, [name]]) => `<button type="button" data-v="${k}" aria-pressed="${k === pane}">${name}</button>`).join('')}</div>
-      ${Object.entries(panes).map(([k, [, html]]) => `<div id="${k}"${k === pane ? '' : ' hidden'}>${html}</div>`).join('')}</div>${NOTE}`
-  onPills($('#panes'), v => { pane = v; for (const k in panes) $('#' + k).hidden = k !== v })
+    ${tabbed(panes, pane, 'Parts of this game')}${NOTE}`
+  onTabs(v => { pane = v })
   bets($('#bets'), g, d, { odds, over, CATS })
   let side = a, mode = 'players', kind = 'line'
   const box = () => table($('#box'), { keep: keep.box, menu: false, label: 'Players in this game', cols: [['MIN', 'MIN'], ...(mode === 'players' ? [['plays', 'Plays']] : []), ...CATS.map(c => [c, c])],

@@ -1,4 +1,4 @@
-import { $, core, main, load, page, state, teams, teamName, teamOptions, player, photo, color, face, health, esc, select, list, pct, table, signed, pills, onPills } from './site.js'
+import { $, core, main, load, page, state, teams, teamName, teamOptions, player, photo, color, face, health, esc, select, list, pct, table, signed, pills, onPills, tabbed, onTabs } from './site.js'
 import board from './trade_board.js'
 import { model } from './trade_model.js'
 import { openPlayer } from './player_card.js'
@@ -14,6 +14,7 @@ const cards = t => [...D.roster[t]].sort((a, b) => D.players[b].val - D.players[
 
 const PLAYERS_NOTE = 'Tap × to take a player out, then add someone else. Blue helps, orange hurts. 0 is an average top-200 player, and turnovers are flipped so a high number means few. Small numbers: the average per game. Win chance: how much your chance to win a week would drop if this player’s spot stayed empty. Tap a heading to sort.'
 const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')
+let pane = 'trade', openPane
 const keep = {}, league = { on: false, week: 'season', keep: {} }
 const move = (a, b) => a === b ? nth(a) : `${nth(a)} → <b class="${b < a ? 'up' : 'down'}">${nth(b)}</b>`
 const amount = (c, v) => c.endsWith('%') ? (100 * v).toFixed(1) + '%' : v.toFixed(c === 'PTS' ? 0 : 1)
@@ -83,7 +84,7 @@ function effect() {
         ...Object.fromEntries(core.cats.map((c, i) => [c, cell(z[i], signed(z[i]), raw[i] == null ? '' : c.endsWith('%') ? (100 * raw[i]).toFixed(1) + '%' : raw[i].toFixed(1), tone(z[i], .5))])) } }
   }
   const after = on ? ' after the trade' : ''
-  $('#squad-title').textContent = (league.on ? 'Teams at a glance' : 'Player contributions') + after
+  $('#squad-title').innerHTML = (league.on ? 'Teams at a glance' : 'Player contributions') + after + (on ? ` <small>${arrow(pct(a), pct(b), b > a)} chance to win a week</small>` : '')
   for (const b of $('#squad-view').children) b.setAttribute('aria-pressed', String((b.dataset.v === 'teams') === league.on))
   onPills($('#squad-view'), v => { league.on = v === 'teams'; effect() })
   if (league.on) { teamsView(x, e); return }
@@ -117,7 +118,7 @@ const people = (ids, owner) => `<div>${ids.map(id => `<button type="button" clas
 function show(el, found, team, none) {
   el.innerHTML = found.length || !none ? found.map((r, i) => { const [t, k] = points(r[3]); return `<div class="box"><div class="sg fx"><div class="swp">${people(r[1])}<b>⇄</b>${people(r[2], r[0])}</div><div class="foot"><b class="${k}">${t}% win chance</b><span>Other team ${points(r[4])[0]}%, fairness ${r[5].toFixed(0)}</span></div>${summary(r[0], r[1], r[2], team)}</div>${
     team === state.me ? `<button type="button" class="btn" data-i="${i}">Try it</button>` : ''}</div>` }).join('') : `<p class="off" style="grid-column:1/-1">${none}</p>`
-  el.onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; const r = found[b.dataset.i]; f.partner = r[0]; f.give = [...r[1]]; f.get = [...r[2]]; $('#partner').value = f.partner; draw(); $('#build').scrollIntoView({ behavior: 'smooth' }) }
+  el.onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; const r = found[b.dataset.i]; f.partner = r[0]; f.give = [...r[1]]; f.get = [...r[2]]; $('#partner').value = f.partner; draw(); openPane('trade'); $('#build').scrollIntoView({ behavior: 'smooth' }) }
 }
 
 /** How much a suggestion lifts the categories I picked, in points of winning them; each has to go up. */
@@ -179,21 +180,25 @@ await page(async () => {
   if (f.partner === state.me || !f.partner) f.partner = [...teams.keys()].find(t => t !== state.me)
   f.give = []; f.get = []; f.from = ''
   const others = teamOptions().slice(1)
-  main.innerHTML = `<h1 id="build">Trades</h1><div class="ctl">${select('Trade with', others, f.partner, 'partner')}</div>
-    <div class="wide even"><div><div class="tb" id="board"></div><p class="note">Games: what each player has left from week ${D.weeks[0]} to the end of the playoffs (${D.end}). Tap a photo to see the player’s numbers.</p></div><section><h2 style="margin-top:0">What changes</h2><div id="effect"></div></section></div>
-    <h2 id="squad-title"></h2><div class="ctl small">${pills([['players', 'Players'], ['teams', 'Teams']], 'players', 'squad-view', 'Show')}<span id="squad-pick"></span></div><p class="note" id="squad-note"></p><div id="squad"></div>
-    <h2>Good for your team</h2><p class="note">Each trade is tried in every week you have left, against your real opponents. The percentages show how much more or less often you’d win a week, and each category.</p><div class="ctl">${select('Sort by', [['me', 'Best for me'], ['mutual', 'Most mutual'], ['fair', 'Fairest'], ['goal', 'Picked categories']], f.sort, 'sort')}${select('Trade partner', [['', 'All teams'], ...others], '', 'from')}
+  const panes = {
+    trade: ['Trade', `<div class="ctl">${select('Trade with', others, f.partner, 'partner')}</div>
+    <div class="wide even"><div><div class="tb" id="board"></div><p class="note">Games: what each player has left from week ${D.weeks[0]} to the end of the playoffs (${D.end}). Tap a photo to see the player’s numbers.</p></div><section><h2 style="margin-top:0">What changes</h2><div id="effect"></div></section></div>`],
+    squad: ['Player contributions', `<h2 id="squad-title"></h2><div class="ctl small">${pills([['players', 'Players'], ['teams', 'Teams']], 'players', 'squad-view', 'Show')}<span id="squad-pick"></span></div><p class="note" id="squad-note"></p><div id="squad"></div>`, 'Contributions'],
+    ideas: ['Good for your team', `<p class="note">Each trade is tried in every week you have left, against your real opponents. The percentages show how much more or less often you’d win a week, and each category.</p><div class="ctl">${select('Sort by', [['me', 'Best for me'], ['mutual', 'Most mutual'], ['fair', 'Fairest'], ['goal', 'Picked categories']], f.sort, 'sort')}${select('Trade partner', [['', 'All teams'], ...others], '', 'from')}
     <label class="f">Minimum fairness <span id="fv">${f.fair}</span><input type="range" id="fair" min="0" max="100" step="5" value="${f.fair}"></label>
     ${[[1, '1-for-1'], [2, '2-for-2'], [3, '3-for-3']].map(([n, l]) => `<label class="c"><input type="checkbox" data-n="${n}"${f.size[n] ? ' checked' : ''}>${l}</label>`).join('')}
     <label class="c"><input type="checkbox" id="both"${f.both ? ' checked' : ''}>Only if it helps both teams</label><label class="c"><input type="checkbox" id="inj"${f.hurt ? ' checked' : ''}>Include injured players</label></div>
     <div class="ctl" id="goal" role="group" aria-label="Categories to improve"><b>I want more</b>${D.show.map(c => `<label class="c"><input type="checkbox" value="${c}"${f.goal.includes(c) ? ' checked' : ''}>${c === 'TO' ? 'Fewer TO' : c}</label>`).join('')}</div>
-    <div class="cards" id="ideas"></div>
-    <h2>What could you get for them?</h2><p class="note">Pick who to send, for any team. You see who could come back, one player for each one sent. Raise the fairness for trades the other team is more likely to take. Players who are out are left out.</p>
+    <div class="cards" id="ideas"></div>`, 'For your team'],
+    back: ['What could you get?', `<p class="note">Pick who to send, for any team. You see who could come back, one player for each one sent. Raise the fairness for trades the other team is more likely to take. Players who are out are left out.</p>
     <div class="ctl small">${select('Team', teamOptions(), state.me, 'back-team')}<span id="send"></span>
-    <label class="f">Minimum fairness <span id="back-fv">${back.fair}</span><input type="range" id="back-fair" min="0" max="100" step="5" value="${back.fair}"></label></div><p id="back-say"></p><div class="cards" id="back"></div><button type="button" class="btn" id="back-more" style="margin-top:.75rem" hidden>Show more trades</button><p id="near-say"></p><div class="cards" id="near"></div>
+    <label class="f">Minimum fairness <span id="back-fv">${back.fair}</span><input type="range" id="back-fair" min="0" max="100" step="5" value="${back.fair}"></label></div><p id="back-say"></p><div class="cards" id="back"></div><button type="button" class="btn" id="back-more" style="margin-top:.75rem" hidden>Show more trades</button><p id="near-say"></p><div class="cards" id="near"></div>`, 'Get back'],
+  }
+  main.innerHTML = `<h1 id="build">Trades</h1>${tabbed(panes, pane, 'Parts of this page')}
     <details><summary>How this is worked out</summary><ul><li>Every week from week ${D.weeks[0]} is played out against the real opponent: who plays on which day, who fits in the daily lineup, and who is injured. This week isn’t counted, because a trade takes a day or two to go through.</li>
     <li>The forecast is pulled toward what each team really scored in the weeks already played.</li><li>Playoff opponents aren’t known yet, so those weeks use the average opponent. They count double.</li>
-    <li>If a side gets more players than it gives, it drops its least useful one. If it gets fewer, it picks up the best free player.</li><li>“What could you get for them?” leaves out trades where the sender gets back less than 80% of what it sends, in value over the nine categories or in points, rebounds and assists.</li><li>League place compares what all 12 teams should do in a normal week from here on, over the nine categories. It isn’t the current standings.</li><li>These are estimates, so don’t read much into a difference of a point or two.</li></ul></details>`
+    <li>If a side gets more players than it gives, it drops its least useful one. If it gets fewer, it picks up the best free player.</li><li>“What could you get?” leaves out trades where the sender gets back less than 80% of what it sends, in value over the nine categories or in points, rebounds and assists.</li><li>League place compares what all 12 teams should do in a normal week from here on, over the nine categories. It isn’t the current standings.</li><li>These are estimates, so don’t read much into a difference of a point or two.</li></ul></details>`
+  openPane = onTabs(v => { pane = v })
   $('#partner').onchange = e => { f.partner = +e.target.value; f.give = []; f.get = []; draw() }
   $('#sort').onchange = e => { f.sort = e.target.value; ideas() }
   $('#from').onchange = e => { f.from = e.target.value; ideas() }
