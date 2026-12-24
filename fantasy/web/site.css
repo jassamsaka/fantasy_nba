@@ -95,7 +95,7 @@ footer{max-width:66rem;margin:0 auto;padding:1rem;color:var(--soft);font-size:.8
 @media (max-width:640px){.cards.games{grid-template-columns:repeat(2,minmax(0,1fr))}.games .gc .top{padding:.375rem .3125rem .25rem}.games .gc .logo{width:1.25rem;height:1.25rem}.games .gc .top span{font-size:.625rem}}
 #goal{align-items:center;gap:.125rem .75rem}#goal>b{flex-basis:100%;font-size:.8125rem;font-weight:600;color:var(--soft)}#goal .c{min-height:2rem}
 /* one box with a tab for each part */
-.tabbed{border:1px solid var(--line);background:var(--card);border-radius:.875rem;padding:0 .875rem .75rem}.tabs .short{display:none}.tabbed .ctl{margin:0 0 .5rem}.tabbed h3{margin-top:.25rem}.tabbed .lt{--lt:var(--card)}
+.prof+.tabbed{margin-top:.75rem}.tabbed{border:1px solid var(--line);background:var(--card);border-radius:.875rem;padding:0 .875rem .75rem}.tabs .short{display:none}.tabbed .ctl{margin:0 0 .5rem}.tabbed h3{margin-top:.25rem}.tabbed .lt{--lt:var(--card)}
 .tabs{display:flex;gap:.25rem;margin:0 -.875rem .625rem;padding:0 .625rem;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
 .tabs button{flex:none;border:0;border-bottom:3px solid transparent;background:none;color:var(--soft);font:700 .875rem var(--st-font);padding:.5625rem .5rem .375rem;cursor:pointer}
 .tabs button:hover{color:var(--ink)}.tabs button[aria-pressed=true]{color:var(--ink);border-color:#ff8a3d}.tabs button:focus-visible{outline-offset:-3px}

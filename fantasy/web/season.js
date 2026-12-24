@@ -1,6 +1,7 @@
-import { $, core, main, load, page, state, teams, teamName, teamOptions, esc, select, pills, onPills, table } from './site.js'
+import { $, core, main, load, page, state, teams, teamName, teamOptions, esc, select, pills, onPills, table, tabbed, onTabs } from './site.js'
 
 const D = await load('season'), keep = {}, keepV = { high: false }, f = { span: 'season', week: D.now, cat: core.cats[0] }
+let pane = 'league'
 const nth = n => n + (n % 100 >= 10 && n % 100 <= 20 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th')
 const pct = p => p > 0 && p < .005 ? '<1%' : p < 1 && p > .995 ? '>99%' : Math.round(p * 100) + '%'
 const ODDS = [['title', 'Title', 'champion'], ['final', 'Final', 'reach it'], ['playoffs', 'Playoffs', `top ${D.playoff_teams}`], ['round', 'Round', 'win one']]
@@ -41,14 +42,19 @@ function trend() {
 }
 
 await page(async () => {
-  main.innerHTML = `${D.teams[state.me].profile}<h1>League table</h1><div class="ctl">${pills([['season', 'Season'], ['week', 'Weekly']], f.span, 'span', 'Show')}
+  const team = id => `<div class="ctl small">${select('Team', teamOptions(), state.me, id)}</div>`
+  const panes = {
+    league: ['League table', `<div class="ctl">${pills([['season', 'Season'], ['week', 'Weekly']], f.span, 'span', 'Show')}
     <span id="pick-week" class="ctl" style="margin:0;align-items:center;gap:.375rem"><button type="button" class="btn icon" id="back" aria-label="Previous week">‹</button><select id="week" aria-label="Week">${weeks.map(w =>
       `<option value="${w}">Week ${w}${{ [D.now - 1]: ', last week', [D.now]: ', this week', [D.now + 1]: ', next week' }[w] ?? ''}</option>`).join('')}</select><button type="button" class="btn icon" id="next" aria-label="Next week">›</button></span></div>
-    <div id="league"></div><p class="note" id="about"></p>
-    ${D.odds ? `<div class="head"><h2>In a playoff round</h2>${select('Team', teamOptions(), state.me, 'versus-team')}</div><p class="note">The chance to win a two-week playoff round against each team, and each category in it. Five categories are enough.</p><div id="versus"></div>` : ''}
-    <div class="head"><h2>Categories</h2>${select('Team', teamOptions(), state.me, 'cat-team')}</div><p class="note">Weeks won, lost and tied in each category, strongest first. The corner shows the place in the league.</p><div id="cats"></div>
-    <div class="head"><h2>Weeks</h2>${select('Team', teamOptions(), state.me, 'week-team')}</div><p class="note">Blue categories are the ones this team won.</p><div id="weeks"></div>
-    <details><summary>My weekly totals against the league</summary><div class="ctl">${pills(core.cats.map(c => [c, c]), f.cat, 'tc', 'Category')}</div><div id="trend"></div></details>`
+    <div id="league"></div><p class="note" id="about"></p>`, 'League'],
+    ...(D.odds ? { versus: ['In a playoff round', `${team('versus-team')}<div id="versus"></div><p class="note">The chance to win a two-week playoff round against each team, and each category in it. Five categories are enough.</p>`, 'Playoff round'] } : {}),
+    cats: ['Categories', `${team('cat-team')}<p class="note">Weeks won, lost and tied in each category, strongest first. The corner shows the place in the league.</p><div id="cats"></div>`],
+    weeks: ['Weeks', `${team('week-team')}<p class="note">Blue categories are the ones this team won.</p><div id="weeks"></div>
+    <details><summary>My weekly totals against the league</summary><div class="ctl">${pills(core.cats.map(c => [c, c]), f.cat, 'tc', 'Category')}</div><div id="trend"></div></details>`],
+  }
+  main.innerHTML = D.teams[state.me].profile + tabbed(panes, pane, 'Parts of this page')
+  onTabs(v => { pane = v })
   onPills($('#span'), v => { f.span = v; league() })
   const go = w => { f.week = w; league() }
   $('#back').onclick = () => go(f.week - 1); $('#next').onclick = () => go(f.week + 1); $('#week').onchange = e => go(+e.target.value)

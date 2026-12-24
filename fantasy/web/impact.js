@@ -1,8 +1,9 @@
-import { $, core, main, load, page, state, teams, teamName, teamOptions, player, select, table, signed, list, pct } from './site.js'
+import { $, core, main, load, page, state, teams, teamName, teamOptions, player, inMenu, select, table, tabbed, onTabs, signed, list, pct } from './site.js'
 import { fitModel } from './fit_model.js'
 import { weights, saveWeights, even, total, heads, tone, who, contributions } from './contributions.js'
 
 const D = await load('impact'), F = await load('fit'), keep = { teams: {}, fit: {}, list: {} }, f = {}
+let pane = 'teams'
 
 function glance() {
   const n = D.teams.length, sums = D.teams.map(([, ...z]) => total(z, even))
@@ -20,7 +21,7 @@ function fit() {
   const order = [...F.roster[team]].sort((a, b) => (value[a] ?? -1e9) - (value[b] ?? -1e9)), least = order.find(p => value[p] != null) ?? order[0]
   if (!f.out[0]) f.out = [least, 0, 0]
   $('#drop-box').innerHTML = f.out.map((h, i) => select(`In place of ${i + 1}`, [...(i ? [[0, 'Nobody']] : []), ...order.filter(p => p === h || !f.out.includes(p)).map(p =>
-    [p, player(p).name + (p === least ? ' (lowest total)' : '')])], h, 'drop' + i)).join('')
+    [p, inMenu(player(p)) + (p === least ? ' (lowest total)' : '')])], h, 'drop' + i)).join('')
   f.out.forEach((_, i) => { $('#drop' + i).onchange = e => { f.out[i] = +e.target.value; fit() } })
   const out = f.out.filter(Boolean), free = D.players.fa.map(r => r[0]).filter(id => F.players[id]), extra = M.fillers(out, out.length > 1 ? free : [], out.length, z => total(z, w))
   const others = id => extra.filter(p => p !== id).slice(0, out.length - 1)
@@ -38,12 +39,16 @@ function fit() {
 
 await page(async () => {
   Object.assign(f, { team: state.me, from: 'fa', to: state.me, out: [0, 0, 0] })
+  const panes = {
+    teams: ['Teams at a glance', `<div id="teams"></div><p class="note">Each team’s players added up, this season per game. Blue is the top third of the league, orange the bottom third.</p>`, 'Teams'],
+    players: ['Player contributions', `<div class="ctl small">${select('Team', [...teamOptions(), ['fa', 'Free agents']], f.team, 'team')}</div><div id="players"></div>`, 'Contributions'],
+    fit: ['If they played for another team', `<div class="ctl small"><span id="from-box"></span>${select('Would play for', teamOptions(), f.to, 'to')}<span id="drop-box"></span></div><div id="fit"></div><p class="note" id="fit-note"></p>`, 'Another team'],
+  }
   main.innerHTML = `<h1>Impact</h1><p>How every player helps or hurts a team, from this season’s games.</p>
     <details><summary>Category weights</summary><p class="note">How much each category counts in the totals of your team. 0 leaves it out (a punt).</p><div class="ctl" id="weights">${core.cats.map(c =>
       `<label class="f">${c}<select data-c="${c}" style="width:5.5rem">${[0, .25, .5, .75, 1, 1.25, 1.5, 2, 2.5, 3].map(v => `<option${v === weights[c] ? ' selected' : ''}>${v}</option>`).join('')}</select></label>`).join('')}</div></details>
-    <h2>Teams at a glance</h2><div id="teams"></div><p class="note">Each team’s players added up, this season per game. Blue is the top third of the league, orange the bottom third.</p>
-    <div class="head"><h2>Player contributions</h2>${select('Team', [...teamOptions(), ['fa', 'Free agents']], f.team, 'team')}</div><div id="players"></div>
-    <h2>If they played for another team</h2><div class="ctl small"><span id="from-box"></span>${select('Would play for', teamOptions(), f.to, 'to')}<span id="drop-box"></span></div><div id="fit"></div><p class="note" id="fit-note"></p>`
+    ${tabbed(panes, pane, 'Parts of this page')}`
+  onTabs(v => { pane = v })
   const players = () => contributions($('#players'), f.team, keep.list)
   const from = () => { if (String(f.from) === String(f.to)) f.from = 'fa'; $('#from-box').innerHTML = select('Players from', teamOptions([['all', 'All players'], ['fa', 'Free agents']], f.to), f.from, 'from'); $('#from').onchange = e => { f.from = e.target.value; fit() } }
   $('#weights').onchange = e => { weights[e.target.dataset.c] = +e.target.value; saveWeights(); glance(); players(); fit() }
