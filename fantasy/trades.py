@@ -7,7 +7,7 @@ per week over the remaining schedule (playoff weeks weighted more). A trade is
 win-win when both teams' strength goes up; because category needs differ, the
 same swap can help both sides.
 
-Search is exhaustive over 1-for-1 and 2-for-2 swaps with an analytic model; the
+Search covers every 1-for-1, 2-for-2 and 3-for-3 swap with an analytic model; the
 best candidates are then re-scored with real daily lineup filling (positions,
 slot limits) to catch trades that look good on paper but can't be started.
 """
@@ -24,6 +24,7 @@ STATS = ["PTS", "REB", "AST", "STL", "BLK", "3PM", "TO", "FGM", "FGA", "FTM", "F
 IDX = {s: i for i, s in enumerate(STATS)}
 PLAYOFF_WEIGHT = 2.0
 VERIFY_DAYS = 28
+SHORTLIST = 400        # 3-for-3 swaps worked out in full, for each thing they can be best at
 OUT_AVAILABILITY = 0.5   # rest-of-season share for OUT players without a return date
 DTD_AVAILABILITY = 0.9
 
@@ -180,46 +181,58 @@ class TradeModel:
 
     # ------------------------------------------------------------ search
 
-    def _side(self, roster, factor, out_sets, in_sets):
-        """Team moments after removing each out-set and adding each in-set: (n_out, n_in, ...)."""
-        base = self.team_moments(roster, factor)
-        def sums(sets):
-            arr = [[self.contrib(p, factor) for p in s] for s in sets]
-            return [np.array([[c[i] for c in a] for a in arr]).sum(1) for i in range(3)]
-        o, n = sums(out_sets), sums(in_sets)
-        return tuple(base[i] - o[i][:, None] + n[i][None, :] for i in range(3))
+    def _swaps(self, team, out_sets, in_sets):
+        """A function giving the team's category dists after swaps (i, j): out-set i leaves and in-set j comes in."""
+        factor = self.start_factor[team]
+        base = self.team_moments(self.roster[team], factor)
+        o, n = ([np.array([np.sum([self.contrib(p, factor)[i] for p in s], axis=0) for s in sets]) for i in range(3)] for sets in (out_sets, in_sets))
+        return lambda i, j: self.cat_dists(*(base[k] - o[k][i] + n[k][j] for k in range(3)))
 
-    def search(self, me: int, sizes=(1, 2), partners=None, tradeable=None) -> list[Trade]:
+    def _curves(self, sd, opp_mu, opp_sd):
+        """Chance to win each category against these opponents as a quick lookup by the team's mean (its spread kept as it is)."""
+        grid = np.linspace((opp_mu - 5 * opp_sd).min(0), (opp_mu + 5 * opp_sd).max(0), 400)
+        p = self.win_probs(grid, np.broadcast_to(sd, grid.shape), opp_mu, opp_sd).mean(-2)
+        return lambda mu: np.stack([np.interp(mu[:, c], grid[:, c], p[:, c]) for c in range(p.shape[1])], -1)
+
+    @staticmethod
+    def _best(d_me, d_b, n, each):
+        """Positions of the n best swaps for me, the n most mutual ones, and the `each` that lift every category most."""
+        a, b = d_me.sum(-1), d_b.sum(-1)
+        ok = np.nonzero((a > 0) & (b > 0))[0]
+        top = lambda v, k: ok[np.argsort(-v[ok], kind="stable")[:k]]
+        picks = [top(a, n), top(np.minimum(a, b), n)] + [top(d_me[:, c], each) for c in range(d_me.shape[1]) if each]
+        return list(dict.fromkeys(np.concatenate(picks).tolist()))
+
+    def search(self, me: int, sizes=(1, 2, 3), partners=None, tradeable=None, best=3, each=0) -> list[Trade]:
+        """For every partner and trade size, the `best` swaps for me, the `best` most mutual ones and the `each` best ones
+        per category, among those that help both sides."""
         tradeable = tradeable or (lambda pid: True)
-        base = self._base()
+        base, names = self._base(), [c["name"] for c in self.cats]
         trades = []
         for b in partners or [t for t in self.teams if t != me]:
             others = [o for o in self.teams if o not in (me, b)]
-            o_mu = np.stack([base[o][0] for o in others])
-            o_sd = np.stack([base[o][1] for o in others])
-            p_me0 = self.win_probs(*base[me], np.vstack([o_mu, base[b][0][None]]), np.vstack([o_sd, base[b][1][None]]))
-            p_b0 = self.win_probs(*base[b], np.vstack([o_mu, base[me][0][None]]), np.vstack([o_sd, base[me][1][None]]))
-            mine = [p for p in self.roster[me] if tradeable(p)]
-            theirs = [p for p in self.roster[b] if tradeable(p)]
+            o_mu, o_sd = (np.stack([base[o][k] for o in others]) for k in (0, 1))
+            against = {t: [np.vstack([x, base[t][k][None]]) for k, x in enumerate((o_mu, o_sd))] for t in (me, b)}
+            p_me0, p_b0 = self.win_probs(*base[me], *against[b]).mean(0), self.win_probs(*base[b], *against[me]).mean(0)
+            mine, theirs = ([p for p in self.roster[t] if tradeable(p)] for t in (me, b))
             for k in sizes:
                 G, R = list(combinations(mine, k)), list(combinations(theirs, k))
                 if not G or not R:
                     continue
-                a_mu, a_sd = self.cat_dists(*self._side(self.roster[me], self.start_factor[me], G, R))
-                b_mu, b_sd = self.cat_dists(*self._side(self.roster[b], self.start_factor[b], R, G))
-                b_mu, b_sd = b_mu.transpose(1, 0, 2), b_sd.transpose(1, 0, 2)  # index as (give, get)
+                a_after, b_after = self._swaps(me, G, R), self._swaps(b, R, G)
+                I, J = (x.ravel() for x in np.indices((len(G), len(R))))
+                if k > 2:  # far too many to work out in full: a quick look first
+                    d_a = self._curves(base[me][1], *against[b])(a_after(I, J)[0]) - p_me0
+                    d_b = self._curves(base[b][1], *against[me])(b_after(J, I)[0]) - p_b0
+                    keep = self._best(d_a, d_b, SHORTLIST, SHORTLIST // 4 if each else 0)
+                    I, J = I[keep], J[keep]
+                (a_mu, a_sd), (b_mu, b_sd) = a_after(I, J), b_after(J, I)
                 # each side vs the untouched teams, plus vs the other side after the trade
-                pa = np.concatenate([self.win_probs(a_mu, a_sd, o_mu, o_sd),
-                                     self._pairwise(a_mu, a_sd, b_mu, b_sd)[..., None, :]], axis=-2)
-                pb = np.concatenate([self.win_probs(b_mu, b_sd, o_mu, o_sd),
-                                     self._pairwise(b_mu, b_sd, a_mu, a_sd)[..., None, :]], axis=-2)
-                d_me = pa.mean(-2) - p_me0.mean(0)          # (nG, nR, cats)
-                d_b = pb.mean(-2) - p_b0.mean(0)
-                gain_me, gain_b = d_me.sum(-1), d_b.sum(-1)
-                for i, j in zip(*np.nonzero((gain_me > 0) & (gain_b > -0.05))):
-                    trades.append(Trade(b, G[i], R[j], float(gain_me[i, j]), float(gain_b[i, j]),
-                                        dict(zip([c["name"] for c in self.cats], d_me[i, j])),
-                                        dict(zip([c["name"] for c in self.cats], d_b[i, j]))))
+                pa = np.concatenate([self.win_probs(a_mu, a_sd, o_mu, o_sd), self._pairwise(a_mu, a_sd, b_mu, b_sd)[:, None]], axis=1)
+                pb = np.concatenate([self.win_probs(b_mu, b_sd, o_mu, o_sd), self._pairwise(b_mu, b_sd, a_mu, a_sd)[:, None]], axis=1)
+                d_a, d_b = pa.mean(1) - p_me0, pb.mean(1) - p_b0
+                for x in self._best(d_a, d_b, best, each):
+                    trades.append(Trade(b, G[I[x]], R[J[x]], float(d_a[x].sum()), float(d_b[x].sum()), dict(zip(names, d_a[x])), dict(zip(names, d_b[x]))))
         return trades
 
     def _pairwise(self, mu, sd, o_mu, o_sd):
@@ -271,25 +284,19 @@ def fairness(t: Trade, worth: dict[int, float]) -> tuple[float, float, float]:
     return 100 * (0.5 * balance + 0.5 * looks), balance, looks
 
 
-def suggest(sim: Simulator, me: int, sizes=(1, 2), include_injured=False, top=40) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Return (suggestions, team strengths). Suggestions are verified with real lineups."""
-    model = TradeModel(sim)
+def candidates(model: TradeModel, me: int, include_injured=False, sizes=(1, 2, 3), top=40, each=0) -> list[Trade]:
+    """A few swaps per partner and trade size, so one team can't crowd out the rest and bigger trades don't hide 1-for-1s: the
+    best for me, and the most mutually beneficial (the ones the other manager has a real reason to accept)."""
     ok = (lambda p: True) if include_injured else \
         (lambda p: model._availability(p) >= DTD_AVAILABILITY and model.slot.get(p) != 13)
+    return model.search(me, sizes=sizes, tradeable=ok, best=max(3, top // max(len(model.teams) - 1, 1)), each=each)
+
+
+def suggest(sim: Simulator, me: int, sizes=(1, 2, 3), include_injured=False, top=40) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return (suggestions, team strengths). Suggestions are verified with real lineups."""
+    model = TradeModel(sim)
     worth = perceived_values(sim, model.slot)
-    raw = model.search(me, sizes=sizes, tradeable=ok)
-    # verify a few per partner so one team can't crowd out the rest: the best for me, and the
-    # most mutually beneficial (the ones the other manager has a real reason to accept)
-    per_partner = max(3, top // max(len(model.teams) - 1, 1))
-    picked = {}
-    for t in raw:  # one bucket per (partner, trade size) so 2-for-2s don't hide 1-for-1s
-        picked.setdefault((t.partner, len(t.give)), [])
-    for key in picked:
-        ts = [t for t in raw if (t.partner, len(t.give)) == key and t.their_gain > 0]
-        best_me = sorted(ts, key=lambda t: -t.my_gain)[:per_partner]
-        mutual = sorted(ts, key=lambda t: -min(t.my_gain, t.their_gain))[:per_partner]
-        picked[key] = list({(t.give, t.get): t for t in best_me + mutual}.values())
-    checked = [model.verify(me, t) for ts in picked.values() for t in ts]
+    checked = [model.verify(me, t) for t in candidates(model, me, include_injured, sizes, top)]
     names = sim.players["name"].to_dict()
     team_names = sim.snap["teams"].set_index("team_id")["name"].to_dict()
     rows = []

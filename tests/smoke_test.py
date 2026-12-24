@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 from fantasy.outlook import SeasonOutlook
-from fantasy import store
+from fantasy import periods, store
 from fantasy.config import RAW_STATS
 from fantasy.demo import demo_league
 from fantasy.home_view import advice, board_rows, chance, headline, situation
@@ -49,7 +49,7 @@ def test_home_view():
     rows = board_rows(cats.sample(frac=1, random_state=0), show_now=True)
     html = versus_html(rows, cut_after=5, cut_text="Win 5 to take the week")
     # sorted best to worst, with the line under the fifth of nine
-    assert html.index("Points") < html.index("Field goal %") < html.index("Win 5 to take the week") < html.index("Assists")
+    assert html.index("PTS") < html.index("FG%") < html.index("Win 5 to take the week") < html.index("AST") < html.index("Rebounds")
     assert "left_note" in rows[0] and "left_note" not in board_rows(cats, show_now=False)[0]
     evil = {"name": "<b>Them</b>", "sub": "", "img": None}  # team names are user-written
     assert "<b>Them" not in scoreboard_html(evil, evil, "3-6", "", 0.4)
@@ -59,10 +59,10 @@ def test_home_view():
                 x, y = two_colors(a, b)
                 assert x != y and all(1.05 / (luminance(c) + 0.05) >= 4.5 for c in (x, y)), (a, b)
     assert [t for t, _ in advice(cats)] == ["Work on these", "Going your way", "Leave these"]
-    assert advice(cats)[0][1].startswith("Blocks, Turnovers, Threes made and Field goal %.")
+    assert advice(cats)[0][1].startswith("BLK, TO, 3PM and FG%.")
     # only three good or close ones: the next best two are still needed to reach five
     behind = cats.assign(status=["Locked", "Swing", "Swing"] + ["Leaning loss"] * 6)
-    assert advice(behind)[0][1].startswith("Blocks, Turnovers, Threes made and Field goal %.")
+    assert advice(behind)[0][1].startswith("BLK, TO, 3PM and FG%.")
     assert (chance(0.0), chance(0.5), chance(1.0)) == ("<1%", "50%", ">99%")
     assert len({headline(x) for x in (0.95, 0.7, 0.5, 0.2, 0.05)}) == 5
     assert situation("Them", 0.26, (3, 6, 0), 5).startswith("Them leads you 6–3 in categories.")
@@ -110,6 +110,16 @@ def test_forecast(snap, root):
     assert low < 20 < high
 
 
+def test_periods():
+    """Quarters add up to the half, chances add up to one, and an even game favours nobody."""
+    p = periods.expected(6, 230)
+    assert abs(p["h1"][0] - p["q1"][0] - p["q2"][0]) < 1e-9 and abs(sum(p[f"q{i}"][0] for i in range(1, 5)) - 6) < 1e-9
+    even, strong = periods.together(0), periods.together(10)
+    assert abs(sum(strong["double"].values()) - 1) < 1e-9 and strong["double"]["HH"] > strong["double"]["AA"]
+    assert abs(even["double"]["HH"] - even["double"]["AA"]) < 0.01 and strong["sweep"][0] > strong["sweep"][1]
+    assert all(abs(sum(v) - 1) < 1e-9 for v in periods.quarters_ranked(230).values())
+
+
 def test_outlook(sim):
     """A trade keeps roster sizes, giving nothing changes nothing, and a free star helps."""
     model = SeasonOutlook(sim)
@@ -128,6 +138,7 @@ def test_outlook(sim):
 def main(root):
     test_lineup()
     test_home_view()
+    test_periods()
     snap = store.load_snapshot(root=root)
     test_stats_table(snap)
     test_forecast(snap, root)

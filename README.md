@@ -34,12 +34,19 @@ needed; if it ever goes private, add `ESPN_S2` and `SWID` as repo secrets. `.git
 00:30 UTC (GitHub starts it 7-10 hours late, so it actually runs mid-morning UTC, after the night's games) and commits the new snapshot; `git pull` before opening the dashboard.
 Run it once by hand from the Actions tab (“Run workflow”).
 
-## Shared report (GitHub Pages)
-After collecting, the same workflow runs `python -m fantasy.report` and publishes
-`site/index.html` to https://umutcansafak.github.io/fantasy_nba/: where the live week stands (score now,
-projected final, Locked/Swing/Lost per category), my matchup for
-the live week (ESPN totals so far + simulated remaining days) and next week's
-preview, with free-agent pickups. Build it locally with `python -m fantasy.report`.
+## The site (GitHub Pages)
+After collecting, the same workflow runs `python -m fantasy.report` and publishes https://umutcansafak.github.io/fantasy_nba/.
+Nothing has to run on anyone's computer. Seven pages: Matchup (every week of the season), Players, Betting, Trades, Season,
+Impact and Playoffs. "My team" at the top works for all teams and is remembered in the browser.
+- `fantasy/site_data.py` works everything out once and writes small JSON files, so each page loads only what it shows.
+- `fantasy/web/` has the pages' JavaScript and CSS (no build step); `fantasy/pages_site.py` puts the site together with the
+  look shared with the dashboard (`fantasy/ui.py`).
+- Two calculations run in the browser, because the choices are too many to work out beforehand: what a trade does
+  (`web/trade_model.js`, same as `fantasy/outlook.py`) and who gains when players are hurt (`web/playoffs.js`, same as
+  `fantasy/absence.py`). Change them together.
+- Health labels are as of the daily update. `league.html` and `lab.html` are linked at the bottom of every page.
+
+To look at it locally: `python -m fantasy.report --out site`, then `python -m http.server -d site`.
 
 ## This week (`fantasy/live.py`, `fantasy/home_view.py`)
 The dashboard opens on the live matchup against your scheduled opponent, in plain language: one sentence on
@@ -60,7 +67,7 @@ week: games already played that week (from the game logs) + season averages × e
 ## Player contributions (`pages/2_Player_contributions.py`)
 The same scores as a photo table, sortable by any category, for any team's roster or the free-agent pool (with a
 minimum-games filter), plus a teams-at-a-glance view of each roster's summed
-z-scores per category. Streamlit only.
+z-scores per category.
 - **Category weights** (at the top of the page, shared by both contribution views): my totals (my roster, free agents, fit)
   are the weighted sum; other teams' rosters and the teams overview stay standard 9-cat;
   TO starts at 0 (punted, `DEFAULT_CATEGORY_WEIGHTS` in `fantasy/config.py`). Trades, pickups and
@@ -68,19 +75,18 @@ z-scores per category. Streamlit only.
 - **If they played for another team** (`fantasy/fit.py`): each player of any team or the free-agent list swapped in
   for one player of any team; cells are the change in that team's weekly win rate per category vs the
   rest of the league (rest of season, this season's stats), and the weighted sum is extra categories
-  won per week. Gains shrink in categories the team already wins.
-- Also published as `players.html` on the Pages site (`fantasy/players_page.py`): same overview,
-  roster heatmaps and fit table, with the default weights (TO punted) baked in.
+  won per week. Gains shrink in categories the team already wins. On the site one player can come in for up to three, and the
+  open places go to the best free players (`web/fit_model.js`).
 
 ## Players (`pages/4_Players.py`, `fantasy/nba_players.py`)
 Every NBA player who has played this season (about 500) in the nine categories: per game, one fantasy week's
 totals, or season totals. Ranked over all categories, sortable, with a search that suggests names as you type and filters for NBA team and fantasy team / free agents. The daily
-collection stores them in `nba_players.parquet` and their games in `nba_game_logs.parquet`; simulations still use the 450 most owned. Streamlit only.
+collection stores them in `nba_players.parquet` and their games in `nba_game_logs.parquet`; simulations still use the 450 most owned.
 Health labels (probable, questionable, doubtful, out) are read live from ESPN's injury list (`fantasy/injuries.py`).
 
 ## Playoffs (`pages/6_Playoffs.py`, `fantasy/playoffs.py`)
 How many NBA games each player has in every week of the fantasy playoffs, for any team, all players or the free agents. The rounds and
-weeks are read from the league's ESPN settings, so another league shows its own playoffs. Streamlit only.
+weeks are read from the league's ESPN settings, so another league shows its own playoffs.
 Below it: the same for every NBA team, and who gains when one to three players of a team are hurt (`fantasy/absence.py`): the minutes go to
 teammates by usual minutes and position, corrected by what happened in the games they missed. On this season's games, forecast only from
 earlier ones, it is off by 4.2 minutes per teammate, against 5.1 for the season average.
@@ -91,7 +97,7 @@ nine categories, every player's line and over/under chances. It works bottom up:
 morning, recent use), minutes (form, back-to-backs, rest, layoffs, absent teammates), per-minute production, what the
 opponent gives up, and team ratings from all scores so far. Effect sizes were measured on the 2025-26 season. Past
 games are forecast only from what was known before them, and the page shows the resulting track record. Needs
-`nba_games.parquet`, `nba_game_logs.parquet` and `nba_players.parquet` from the daily collection. Streamlit only.
+`nba_games.parquet`, `nba_game_logs.parquet` and `nba_players.parquet` from the daily collection.
 
 ## Trade lab (Pages `lab.html`, `fantasy/lab_page.py`)
 Build a hypothetical version of my roster: type part of a name or team and pick from the suggestions (accents ignored), press Remove on my own
@@ -135,6 +141,6 @@ chance to win each remaining week before and after it, and the change per catego
 - The roster forecast is pulled toward what each team really scored in the played weeks (`PAST_WEIGHT`, `SPREAD`, fitted
   on 48 past matchups).
 - Uneven trades: the side with too many players drops its least useful one, the other adds the best free agent.
-- Suggestions: every 1-for-1 and 2-for-2 swap is searched, and the best per partner are scored with the same season
+- Suggestions: every 1-for-1, 2-for-2 and 3-for-3 swap is searched, and the best per partner are scored with the same season
   forecast. Fairness (0-100) = ½ gain balance + ½ "looks even" by standard 9-cat player value.
 

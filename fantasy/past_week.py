@@ -7,7 +7,7 @@ import streamlit as st
 from . import store, ui
 from .app_data import DATA_ROOT
 from .config import CATEGORIES, RAW_STATS
-from .home_view import plain, value
+from .home_view import matchup_name, value
 from .players import ordered_categories
 from .season import weekly_scores
 
@@ -26,7 +26,7 @@ def result(snap: dict, me: int, opp: int, week: int) -> tuple[tuple[int, int, in
         tied = pd.isna(a) or pd.isna(b) or a == b
         won = not tied and (a < b) == (c in fewer)
         share = 0.5 if pd.isna(a) or pd.isna(b) or a + b == 0 else a / (a + b)
-        rows.append({"label": plain(c) + (" (fewer wins)" if c in fewer else ""), "share": 1 - share if c in fewer else share,
+        rows.append({"label": matchup_name(c) + (" (fewer wins)" if c in fewer else ""), "share": 1 - share if c in fewer else share,
                      "left": value(a, c.endswith("%")), "right": value(b, c.endswith("%")),
                      "note": "tied" if tied else "you won" if won else "they won",
                      "lead": None if tied else "left" if won else "right"})

@@ -15,6 +15,11 @@ def plain(cat: str) -> str:
     return CATEGORY_NAMES.get(cat, cat)
 
 
+def matchup_name(cat: str) -> str:
+    """Names in the matchup: ESPN's short ones, with rebounds written out."""
+    return "Rebounds" if cat == "REB" else cat
+
+
 def join(words: list[str]) -> str:
     return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}" if words else ""
 
@@ -66,7 +71,7 @@ def advice(cats: pd.DataFrame) -> list[tuple[str, str]]:
             (good, "Going your way", "{}."),
             (~good & ~work, "Leave these", "{}. Winning them is less likely, so don't use a pickup on them alone.")):
         if mask.any():
-            out.append((title, text.format(join([plain(c) for c in d[mask]["category"]]), needed(d))))
+            out.append((title, text.format(join([matchup_name(c) for c in d[mask]["category"]]), needed(d))))
     return out
 
 
@@ -98,7 +103,7 @@ def board_rows(cats: pd.DataFrame, show_now: bool) -> list[dict]:
     rows = []
     for _, r in cats.sort_values("p_win", ascending=False, kind="stable").iterrows():
         final = [value(r[f"{side}_final"], r["pct"]) for side in ("me", "opp")]
-        row = {"label": plain(r["category"]) + (" (fewer wins)" if r["lower_is_better"] else ""), "share": r["p_win"],
+        row = {"label": matchup_name(r["category"]) + (" (fewer wins)" if r["lower_is_better"] else ""), "share": r["p_win"],
                "note": f"{chance(r['p_win'])} chance, {STATUS_WORDS[r['status']].lower()}", "left": final[0],
                "right": final[1], "lead": "left" if r["p_win"] >= 0.5 else "right"}
         if show_now:
