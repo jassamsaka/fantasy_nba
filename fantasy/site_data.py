@@ -164,7 +164,7 @@ class Site:
                     {"name": self.teams[team], "sub": f"{games[0]} games left", "img": self.star(team)},
                     {"name": self.teams[opp], "sub": f"{games[1]} games left", "img": self.star(opp)},
                     f"{score[0]} – {score[1]}" if score else "vs",
-                    f"Week {week}, {ahead}" + (f", {score[2]} tied" if score and score[2] else ""), p_win),
+                    f"Week {week}, {ahead}" + (f", {score[2]} tied" if score and score[2] else ""), p_win, now=score),
                 "title": headline(p_win, started=score is not None), "text": situation(self.teams[opp], p_win, score, days_left),
                 "cats": ui.versus_html(board_rows(board, show_now=score is not None), cut_after=n, cut_text=f"Win {n} to take the week"),
                 "side": [*advice(board), ("Games left to play", f"{games[0]} for you, {games[1]} for them.{today}")]}
