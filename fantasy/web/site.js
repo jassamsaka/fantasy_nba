@@ -63,9 +63,9 @@ export function table(el, { cols, rows, first = 'Player', words = ['Highest firs
       <button type="button" class="btn order">${high ? '↓ ' + words[0] : '↑ ' + words[1]}</button></div>` : '') +
       `<div class="lt" tabindex="0" role="region" aria-label="${esc(label)}"><table><thead><tr><th scope="col" class="who">${esc(first)}</th>${cols.map(([k, h, s]) =>
         `<th scope="col" class="${k === by ? 'on' : ''}"${k === by ? ` aria-sort="${high ? 'descending' : 'ascending'}"` : ''}><button type="button" data-k="${esc(k)}">${esc(h)}${k === by ? (high ? ' ▼' : ' ▲') : ''}${s ? `<small>${esc(s)}</small>` : ''}</button></th>`).join('')
-      }</tr></thead><tbody>${cut.map(r => `<tr class="${r.me ? 'me' : ''}"><th scope="row" class="who"><div><b>${r.place}</b>${r.logo
+      }</tr></thead><tbody>${cut.map(r => `<tr class="${r.me ? 'me' : r.cls ?? ''}"><th scope="row" class="who"><div><b>${r.place}</b>${r.logo
         ? `<span class="face" style="--c:#fff"><img src="${logo(r.logo)}" alt="" loading="lazy" style="object-fit:contain;padding:.125rem"></span>` : face(r.id, r.nba)
-      }<div><strong>${r.link ? `<a href="${r.link}">${esc(r.name)}</a>` : esc(r.name)}</strong><small>${r.sub ?? ''}</small></div></div></th>${cols.map(([k]) => {
+      }<div><strong>${r.link ? `<a href="${r.link}">${esc(r.name)}</a>` : r.player ? `<button type="button" class="name" data-player="${r.id}">${esc(r.name)}</button>` : esc(r.name)}</strong><small>${r.sub ?? ''}</small></div></div></th>${cols.map(([k]) => {
         const [, text, small, tone] = r.c[k]
         return `<td class="${tone ?? ''}${k === by ? ' on' : ''}"><span>${esc(text)}${small ? `<small>${esc(small)}</small>` : ''}</span></td>`
       }).join('')}</tr>`).join('')}</tbody></table></div>` + (cut.length < shown.length ? `<button type="button" class="btn" data-all>Show all ${shown.length}</button>` : '')

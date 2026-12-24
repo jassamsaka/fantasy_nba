@@ -87,3 +87,8 @@ footer{max-width:76rem;margin:0 auto;padding:1rem;color:var(--soft);font-size:.8
 .picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 2rem}.picks>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 .75rem;padding:.5rem .375rem;border-bottom:1px solid var(--line)}
 .picks>div>div{grid-row:1/3}.picks strong,.picks div div small{display:block}.picks b{font:900 1.5rem/1 var(--st-heading-font);text-align:right}
 @media (max-width:640px){.picks{grid-template-columns:1fr}}
+.up{color:light-dark(#157f3d,#4ade80)}.down{color:light-dark(#b42318,#ff9b8f)}
+.sum{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-bottom:.75rem;font-size:.8125rem;color:var(--soft)}.sum>div>b{display:block;font:900 1.75rem/1.1 var(--st-heading-font);color:var(--ink)}.sum b b{font:inherit}
+.fit table{width:100%;font-size:.8125rem}.fit th:first-child{text-align:left}.fit td{padding:.3125rem .5rem;white-space:nowrap}
+.name{all:unset;cursor:pointer}.name:hover{text-decoration:underline;text-decoration-color:#ff8a3d}.name:focus-visible{outline:2px solid #ff8a3d}
+.lt .gone>*>*{opacity:.45}
